@@ -361,7 +361,7 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
 
   useEffect(() => {
     const active = !inc || ACTIVE.has(inc.status) || inc.running || (inc.outbox || []).length;
-    const t = setInterval(load, active ? 1200 : 5000);
+    const t = setInterval(load, active ? 3500 : 12000);
     return () => clearInterval(t);
   }, [inc, load]);
 

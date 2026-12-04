@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../api.js";
-import { Empty, Segmented, SeverityBadge, Sheet, StatusBadge, ago, fmtBurn, tr, useLang } from "./ui.jsx";
+import { api, getIdentity, setIdentity } from "../api.js";
+import { Empty, Segmented, SeverityBadge, Sheet, StatusBadge, ago, fmtBurn, fmtPct, tr, useLang } from "./ui.jsx";
 
 const OPEN = new Set(["DETECTED", "ATTRIBUTING", "ATTRIBUTED", "PLANNING", "AWAITING_APPROVAL", "EXECUTING", "VERIFYING"]);
 const SEV_ORDER = { "SEV-1": 0, "SEV-2": 1, "SEV-3": 2, UNATTRIBUTED: 3 };
@@ -111,19 +111,43 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
   );
 }
 
-export default function IncidentList({ onOpen, onOpenGuide, toast, reloadKey }) {
+export default function IncidentList({ onOpen, onOpenGuide, health, toast, reloadKey }) {
   const [rows, setRows] = useState(null);
+  const [dash, setDash] = useState(null);
   const [view, setView] = useState("open");
   const [replay, setReplay] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const [lang] = useLang();
 
   useEffect(() => {
     let alive = true;
-    const load = () => api("/incidents").then((r) => alive && setRows(r.incidents)).catch((e) => alive && setRows((x) => x || []) && toast({ tone: "red", title: e.code, body: e.message }));
+    const load = () => {
+      api("/incidents").then((r) => alive && setRows(r.incidents)).catch((e) => alive && setRows((x) => x || []) && toast({ tone: "red", title: e.code, body: e.message }));
+      api("/dashboard").then((d) => alive && setDash(d)).catch(() => {});
+    };
     load();
     const t = setInterval(load, 10000);
     return () => { alive = false; clearInterval(t); };
   }, [reloadKey, toast]);
+
+  const runDemoA = async () => {
+    setDemoBusy(true);
+    try {
+      const who = getIdentity();
+      if (who.role === "viewer") {
+        setIdentity({ ...who, role: "responder" });
+        toast({ tone: "blue", title: "Demo role → responder", body: "Switched from viewer so you can run Scenario A" });
+      }
+      const res = await api("/incidents/replay", {
+        method: "POST",
+        body: { fixture: "corrected/scenario-A.compact.json", reasoning: "rules" },
+      });
+      toast({ tone: "green", title: `Created ${res.id}`, body: res.title });
+      onOpen(res.id);
+    } catch (e) {
+      toast({ tone: "red", title: e.code || "Error", body: e.message });
+    } finally { setDemoBusy(false); }
+  };
 
   const list = useMemo(() => {
     const xs = (rows || []).filter((r) => view === "all" || (view === "open" ? OPEN.has(r.status) : view === "attention" ? ["AWAITING_APPROVAL", "NEEDS_REVIEW", "ESCALATED"].includes(r.status) : r.status === "RESOLVED"));
@@ -148,6 +172,32 @@ export default function IncidentList({ onOpen, onOpenGuide, toast, reloadKey }) 
           <button className="btn primary" onClick={() => setReplay(true)}>{tr(lang, "newInvestigation")}</button>
         </div>
       </header>
+      <div className="kpi-strip">
+        <div className="kpi-tile">
+          <div className="stat-l">{tr(lang, "kpiStatus")}</div>
+          <div className={`stat-v ${health?.ready ? "tone-text-green" : "tone-text-red"}`}>
+            {health?.ready ? (health.mode === "read_only" ? tr(lang, "readyRo") : tr(lang, "readyOk")) : tr(lang, "readyBad")}
+          </div>
+          <div className="stat-h">{health?.dependencies?.state_store?.kind || "sqlite"} · {health?.instance || "api-1"}</div>
+        </div>
+        <div className="kpi-tile">
+          <div className="stat-l">{tr(lang, "kpiBudget")}</div>
+          <div className="stat-v">{dash?.platform?.budget?.remaining != null ? fmtPct(dash.platform.budget.remaining, 1) : "—"}</div>
+          <div className="stat-h">payments-api SLO (99.9%)</div>
+        </div>
+        <div className="kpi-tile">
+          <div className="stat-l">{tr(lang, "kpiAI")}</div>
+          <div className={`stat-v ${health?.dependencies?.reasoning?.gemini_key_present ? "tone-text-green" : ""}`}>
+            {health?.dependencies?.reasoning?.gemini_key_present ? "Gemini Flash" : "Rules"}
+          </div>
+          <div className="stat-h">breaker {health?.dependencies?.reasoning?.breaker || "closed"} · 5-layer guard</div>
+        </div>
+        <div className="kpi-tile">
+          <div className="stat-l">{tr(lang, "kpiIncidents")}</div>
+          <div className={`stat-v ${counts.attention > 0 ? "tone-text-orange" : ""}`}>{counts.open}</div>
+          <div className="stat-h">{counts.attention} {tr(lang, "filterNeedsYou").toLowerCase()} · {counts.resolved} {tr(lang, "filterResolved").toLowerCase()}</div>
+        </div>
+      </div>
       <Segmented label="Incident filter" value={view} onChange={setView} options={[
         { id: "attention", label: tr(lang, "filterNeedsYou"), count: counts.attention },
         { id: "open", label: tr(lang, "filterOpen"), count: counts.open },
@@ -156,18 +206,29 @@ export default function IncidentList({ onOpen, onOpenGuide, toast, reloadKey }) 
       ]} />
       {rows === null && <p className="muted">Loading…</p>}
       {rows && !list.length && (
-        <>
-          <Empty title={rows.length ? tr(lang, "emptyFilterTitle") : tr(lang, "emptyTitle")}
-            body={rows.length ? tr(lang, "emptyFilterBody") : tr(lang, "emptyBody")}
-            action={!rows.length && <button className="btn primary" onClick={() => setReplay(true)}>{tr(lang, "newInvestigation")}</button>} />
-          {!rows.length && (
+        rows.length > 0 ? (
+          <Empty title={tr(lang, "emptyFilterTitle")} body={tr(lang, "emptyFilterBody")} />
+        ) : (
+          <div className="hero-empty">
+            <div className="hero-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" /></svg>
+            </div>
+            <h2>{tr(lang, "emptyTitle")}</h2>
+            <p className="lead">{tr(lang, "emptyBody")}</p>
+            <div className="hero-actions">
+              <button type="button" className="btn primary" disabled={demoBusy} onClick={runDemoA}>
+                {demoBusy ? "…" : tr(lang, "runDemoA")}
+              </button>
+              <button type="button" className="btn" onClick={() => setReplay(true)}>{tr(lang, "customReplay")}</button>
+              {onOpenGuide && <button type="button" className="btn" onClick={onOpenGuide}>{tr(lang, "openGuideBtn")}</button>}
+            </div>
             <div className="quick-steps">
               <div className="quick-step"><strong>{tr(lang, "quickStep1Title")}</strong><span>{tr(lang, "quickStep1Body")}</span></div>
               <div className="quick-step"><strong>{tr(lang, "quickStep2Title")}</strong><span>{tr(lang, "quickStep2Body")}</span></div>
               <div className="quick-step"><strong>{tr(lang, "quickStep3Title")}</strong><span>{tr(lang, "quickStep3Body")}</span></div>
             </div>
-          )}
-        </>
+          </div>
+        )
       )}
       <ul className="inc-list">
         {list.map((r) => {

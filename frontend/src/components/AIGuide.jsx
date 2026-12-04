@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api.js";
+import { api, getIdentity, setIdentity } from "../api.js";
 import { Card, Label, Pill, tr, useLang } from "./ui.jsx";
 
 const STAGES = [
@@ -193,6 +193,11 @@ export default function AIGuide({ onGo, toast }) {
     if (active.action === "replayA") {
       setBusy(true);
       try {
+        const who = getIdentity();
+        if (who.role === "viewer") {
+          setIdentity({ ...who, role: "responder" });
+          toast({ tone: "blue", title: "Demo role → responder", body: "Switched from viewer so you can run Scenario A" });
+        }
         const res = await api("/incidents/replay", {
           method: "POST",
           body: { fixture: "corrected/scenario-A.compact.json", reasoning: "rules" },
@@ -249,74 +254,82 @@ export default function AIGuide({ onGo, toast }) {
 
       <Card className="guide-stage" title={copy.title} subtitle={copy.badge}
         action={<Pill tone="blue">{step + 1} / {STAGES.length}</Pill>}>
+        <div className="guide-progress" aria-hidden="true">
+          <span style={{ width: `${((step + 1) / STAGES.length) * 100}%` }} />
+        </div>
         <div className="guide-canvas-wrap">
-          <svg className="guide-svg" viewBox="0 0 760 210" role="img" aria-label={copy.title}>
+          <svg className="guide-svg" viewBox="0 0 920 260" role="img" aria-label={copy.title}>
+            <defs>
+              <marker id="g-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="currentColor" opacity="0.5" />
+              </marker>
+            </defs>
             {/* Connectors */}
-            <path d="M126 105 H192" className={`guide-edge ${step <= 2 ? "active flow-dash" : ""}`} />
-            <path d="M312 105 C340 105, 340 52, 372 52" className={`guide-edge ${step === 1 ? "active flow-dash" : ""}`} />
-            <path d="M312 105 H372" className={`guide-edge ${step >= 1 && step <= 3 ? "hot flow-dash" : ""}`} />
-            <path d="M312 105 C340 105, 340 158, 372 158" className={`guide-edge ${step === 1 ? "active flow-dash" : ""}`} />
-            <path d="M492 52 H554" className={`guide-edge ${step >= 3 && step <= 5 ? "active flow-dash" : ""}`} />
-            <path d="M492 105 H554" className={`guide-edge ${step >= 3 && step <= 6 ? "hot flow-dash" : ""}`} />
-            <path d="M492 158 H554" className={`guide-edge ${step >= 5 && step <= 6 ? "active flow-dash" : ""}`} />
-            {/* Feedback learn arc */}
-            <path d="M624 176 C624 202, 250 202, 250 132" className={`guide-edge ${step === 7 ? "learn flow-dash" : ""}`} />
+            <path d="M164 116 H224" className={`guide-edge ${step <= 2 ? "active flow-dash" : ""}`} />
+            <path d="M388 116 C418 116, 418 52, 448 52" className={`guide-edge ${step === 1 ? "active flow-dash" : ""}`} />
+            <path d="M388 116 H448" className={`guide-edge ${step >= 1 && step <= 3 ? "hot flow-dash" : ""}`} />
+            <path d="M388 116 C418 116, 418 180, 448 180" className={`guide-edge ${step === 1 ? "active flow-dash" : ""}`} />
+            <path d="M612 52 H674" className={`guide-edge ${step >= 3 && step <= 5 ? "active flow-dash" : ""}`} />
+            <path d="M612 116 H674" className={`guide-edge ${step >= 3 && step <= 6 ? "hot flow-dash" : ""}`} />
+            <path d="M612 180 H674" className={`guide-edge ${step >= 5 && step <= 6 ? "active flow-dash" : ""}`} />
+            {/* Feedback learn arc cleanly below nodes */}
+            <path d="M786 210 C786 244, 306 244, 306 150" className={`guide-edge ${step === 7 ? "learn flow-dash" : ""}`} />
 
             {/* Gateway */}
             <g className={`guide-node ${step === 0 ? "hl" : ""}`}>
-              <rect x="16" y="79" width="110" height="52" rx="14" />
-              <text x="71" y="101" textAnchor="middle" className="gn-t">Gateway</text>
-              <text x="71" y="118" textAnchor="middle" className="gn-s">bKash / Nagad / Card</text>
+              <rect x="16" y="88" width="148" height="56" rx="14" />
+              <text x="90" y="111" textAnchor="middle" className="gn-t">Gateway Edge</text>
+              <text x="90" y="129" textAnchor="middle" className="gn-s">bKash / Nagad / Card</text>
             </g>
 
             {/* payments-api SYMPTOM */}
             <g className={`guide-node ${step >= 0 && step <= 2 ? "sym" : ""}`}>
-              <rect x="192" y="75" width="120" height="60" rx="14" />
-              <text x="252" y="100" textAnchor="middle" className="gn-t">payments-api</text>
-              <text x="252" y="117" textAnchor="middle" className="gn-s">SYMPTOM · 503 UO</text>
+              <rect x="224" y="84" width="164" height="64" rx="14" />
+              <text x="306" y="110" textAnchor="middle" className="gn-t">payments-api</text>
+              <text x="306" y="128" textAnchor="middle" className="gn-s">SYMPTOM · 503 UO</text>
             </g>
 
             {/* kyc-service healthy */}
             <g className={`guide-node ${step === 1 ? "ok" : ""}`}>
-              <rect x="372" y="28" width="120" height="46" rx="12" />
-              <text x="432" y="49" textAnchor="middle" className="gn-t">kyc-service</text>
-              <text x="432" y="64" textAnchor="middle" className="gn-s">Healthy · Cleared</text>
+              <rect x="448" y="24" width="164" height="56" rx="14" />
+              <text x="530" y="47" textAnchor="middle" className="gn-t">kyc-service</text>
+              <text x="530" y="65" textAnchor="middle" className="gn-s">Healthy · Cleared</text>
             </g>
 
             {/* ledger-service CAUSE */}
             <g className={`guide-node ${step >= 2 && step <= 6 ? "cause" : ""}`}>
-              {step === 2 && <rect x="366" y="73" width="132" height="64" rx="16" className="ring-pulse" />}
-              <rect x="372" y="79" width="120" height="52" rx="14" />
-              <text x="432" y="101" textAnchor="middle" className="gn-t">ledger-service</text>
-              <text x="432" y="118" textAnchor="middle" className="gn-s">CAUSE · Pool 20</text>
+              {step === 2 && <rect x="442" y="82" width="176" height="68" rx="17" className="ring-pulse" />}
+              <rect x="448" y="88" width="164" height="56" rx="14" />
+              <text x="530" y="111" textAnchor="middle" className="gn-t">ledger-service</text>
+              <text x="530" y="129" textAnchor="middle" className="gn-s">CAUSE · Pool 20</text>
             </g>
 
             {/* fx-rates-service */}
             <g className={`guide-node ${step === 1 ? "ok" : ""}`}>
-              <rect x="372" y="136" width="120" height="46" rx="12" />
-              <text x="432" y="157" textAnchor="middle" className="gn-t">fx-rates</text>
-              <text x="432" y="172" textAnchor="middle" className="gn-s">Healthy · Cleared</text>
+              <rect x="448" y="152" width="164" height="56" rx="14" />
+              <text x="530" y="175" textAnchor="middle" className="gn-t">fx-rates-service</text>
+              <text x="530" y="193" textAnchor="middle" className="gn-s">Healthy · Cleared</text>
             </g>
 
             {/* Guardrail Shield */}
             <g className={`guide-node ${step === 3 ? "hl" : ""}`}>
-              <rect x="554" y="24" width="186" height="48" rx="14" />
-              <text x="647" y="45" textAnchor="middle" className="gn-t">AI + Guardrails</text>
-              <text x="647" y="61" textAnchor="middle" className="gn-s">&lt;untrusted&gt; · EN &amp; বাংলা</text>
+              <rect x="674" y="24" width="224" height="56" rx="14" />
+              <text x="786" y="47" textAnchor="middle" className="gn-t">AI + 5-Layer Guardrails</text>
+              <text x="786" y="65" textAnchor="middle" className="gn-s">&lt;untrusted&gt; · EN &amp; বাংলা</text>
             </g>
 
             {/* Human Approval + PR Saga */}
             <g className={`guide-node ${step === 4 || step === 5 ? "hl" : ""}`}>
-              <rect x="554" y="81" width="186" height="48" rx="14" />
-              <text x="647" y="102" textAnchor="middle" className="gn-t">Safety Chain → PR</text>
-              <text x="647" y="118" textAnchor="middle" className="gn-s">Approve · Idempotent Outbox</text>
+              <rect x="674" y="88" width="224" height="56" rx="14" />
+              <text x="786" y="111" textAnchor="middle" className="gn-t">Safety Chain → PR Saga</text>
+              <text x="786" y="129" textAnchor="middle" className="gn-s">Human Approve · Idempotent</text>
             </g>
 
             {/* Wilson Verify & Learn */}
             <g className={`guide-node ${step >= 6 ? "ok" : ""}`}>
-              <rect x="554" y="138" width="186" height="48" rx="14" />
-              <text x="647" y="159" textAnchor="middle" className="gn-t">Wilson 95% → Learn</text>
-              <text x="647" y="175" textAnchor="middle" className="gn-s">Verified + BST Audit</text>
+              <rect x="674" y="152" width="224" height="56" rx="14" />
+              <text x="786" y="175" textAnchor="middle" className="gn-t">Wilson 95% → Learn</text>
+              <text x="786" y="193" textAnchor="middle" className="gn-s">Verified + BST Audit</text>
             </g>
           </svg>
         </div>
