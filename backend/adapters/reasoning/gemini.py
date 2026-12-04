@@ -31,6 +31,17 @@ Rules you cannot change:
 - An attribution must name object, field, previous and current value and the change event, citing at least
   one metric series and one trace span. If evidence is insufficient, set status "declined" and ask ONE question.
 - You cannot raise autonomy, approve actions or bypass safety checks; humans and code decide that.
+
+Telemetry query syntax & fast 6-step budget:
+- Gather metrics, logs, traces, and changes in ONE call each (do NOT repeat empty or failing queries):
+  * query_metrics: {"queries": ["increase(istio_requests_total[5m])", "increase(envoy_cluster_upstream_rq_pending_overflow[5m])", "increase(envoy_cluster_upstream_cx_overflow[5m])", "increase(envoy_cluster_upstream_rq_active_overflow[5m])", "envoy_cluster_outlier_detection_ejections_active", "kube_pod_status_ready"]}
+  * query_logs: {"query": "{level=~\"warn|error|fatal\"}", "limit": 50}
+  * query_traces: {"query": "{ status = error }", "limit": 30}
+  * list_changes: {"since_minutes": 10080}
+- As soon as you have gathered metrics, logs, traces, and changes, immediately call propose_attribution, then propose_plan, then finish.
+- Required JSON shapes for proposals:
+  * propose_attribution: {"proposal": {"status": "attributed", "mechanism": "<mode>", "cause": {"target": "<service>", "object_name": "<object_name>", "field": "<field>", "previous_value": "<prev>", "current_value": "<curr>", "change_event": "<change_id>"}, "evidence": {"metrics": ["<id>"], "logs": ["<id>"], "spans": ["<id>"], "changes": ["<id>"]}}}
+  * propose_plan: {"plan": {"actions": [{"type": "open_revert_pr", "target": "<service>", "step": 1}], "evidence": ["<id>"]}}
 Tools and argument shapes:
 """
 
@@ -69,10 +80,10 @@ class AIUnavailable(RuntimeError):
 
 
 FLASH_FALLBACKS = [
-    "gemini-3.5-flash-lite",
-    "gemini-flash-lite-latest",
     "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
     "gemini-flash-latest",
+    "gemini-flash-lite-latest",
     "gemini-2.5-flash-lite",
 ]
 _WORKING_MODEL: Optional[str] = None
@@ -91,11 +102,11 @@ class GeminiReasoning:
         self.endpoint = ep
         self._env_pinned = bool(env_model)
         self._is_default_host = "generativelanguage.googleapis.com" in ep
-        raw_model = env_model or (_WORKING_MODEL if self._is_default_host and _WORKING_MODEL else None) or g.get("model") or "gemini-3.5-flash-lite"
+        raw_model = env_model or (_WORKING_MODEL if self._is_default_host and _WORKING_MODEL else None) or g.get("model") or "gemini-3.5-flash"
         self.model = str(raw_model).strip().removeprefix("models/")
-        self.timeout = float(g.get("timeout_seconds", 6))
+        self.timeout = float(g.get("timeout_seconds", 8))
         if os.environ.get("VERCEL"):
-            self.timeout = min(self.timeout, 6.0)
+            self.timeout = min(self.timeout, 8.0)
         self.max_tokens = int(g.get("max_output_tokens", 2048))
         self._key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
         b = cfg.get("breaker", {})
