@@ -67,14 +67,14 @@ export default function Platform({ toast }) {
     <div className="pad">
       <header className="page-h">
         <div>
-          <h1>Platform</h1>
+          <h1>{tr(lang, "platformTitle")}</h1>
           <p className="muted">How CHA-BAGAN OPS itself is doing · served by {ready?.instance || "?"} ({ready?.version})</p>
         </div>
         <span className={`pill tone-${ready?.ready ? "green" : "red"}`}>{ready?.ready ? "Ready" : "Not ready"} · mode {ready?.mode || "?"}</span>
       </header>
 
       <div className="grid-3">
-        <Card title="Error budget" subtitle={`${s.service} · ${fmtPct(s.objective, 2)} over ${s.window_days} days (${s.budgeting_method})`}>
+        <Card title={tr(lang, "errorBudgetTitle")} subtitle={`${s.service} · ${fmtPct(s.objective, 2)} over ${s.window_days} days (${s.budgeting_method})`}>
           <div className="stats">
             <Stat label="Remaining" value={fmtPct(p.budget.remaining, 1)} tone={p.budget.remaining < 0.25 ? "red" : p.budget.remaining < 0.5 ? "orange" : "green"} />
             <Stat label="Consumed" value={fmtPct(p.budget.consumed, 2)} />
@@ -84,7 +84,7 @@ export default function Platform({ toast }) {
           </div>
           <p className="small muted">Paging: {s.page_windows.map((w) => `${w.long}/${w.short} ≥ ${w.factor}×`).join(" · ")}</p>
         </Card>
-        <Card title="Worker & queue" subtitle="Executes approved actions from the outbox">
+        <Card title={tr(lang, "workerQueueTitle")} subtitle="Executes approved actions from the outbox">
           <div className="stats">
             <Stat label="Heartbeat" value={hb == null ? "none" : `${Math.round(hb)} s`} tone={hb == null || hb > 60 ? "red" : "green"} hint="age of the last tick" />
             <Stat label="Queue depth" value={p.outbox.depth} tone={p.outbox.depth > 0 ? "orange" : undefined} />
@@ -93,7 +93,7 @@ export default function Platform({ toast }) {
           <p className="small muted">{p.worker.heartbeat ? `Last tick by ${p.worker.heartbeat.worker} ${ago(p.worker.heartbeat.at)}` : "No worker has reported yet. Start it with: python -m backend.app.worker"}</p>
           <p className="small">Actions 24 h: {p.actions_24h.executed} executed · {p.actions_24h.failed} failed</p>
         </Card>
-        <Card title="Dependencies" subtitle="What /readyz checks">
+        <Card title={tr(lang, "dependenciesTitle")} subtitle="What /readyz checks">
           <ul className="dep-list">
             <li><span>State store</span><Pill tone={deps.state_store?.ok ? "green" : "red"}>{deps.state_store?.kind || "?"} {deps.state_store?.ok ? "up" : "down"}</Pill></li>
             <li><span>Worker</span><Pill tone={deps.worker?.ok ? "green" : "orange"}>{deps.worker?.ok ? "fresh" : "stale"}</Pill></li>
@@ -112,7 +112,7 @@ export default function Platform({ toast }) {
         </Card>
       </div>
 
-      <Card title="Alert rules" subtitle="Evaluated on every scrape; state changes are logged with their evidence">
+      <Card title={tr(lang, "alertRulesTitle")} subtitle="Evaluated on every scrape; state changes are logged with their evidence">
         <div className="table-scroll">
           <table className="data">
             <thead><tr><th>Alert</th><th>State</th><th>Condition</th><th>Window</th><th>Recovers when</th></tr></thead>
@@ -134,7 +134,7 @@ export default function Platform({ toast }) {
       </Card>
 
       <div className="grid-2">
-        <Card title="SLO definition" subtitle="Changing it is audited and recomputes open incidents (Settings)">
+        <Card title={tr(lang, "sloDefTitle")} subtitle="Changing it is audited and recomputes open incidents (Settings)">
           <div className="kv"><span>Objective</span><span className="mono">{s.objective}</span></div>
           <div className="kv"><span>Window</span><span>{s.window_days} days</span></div>
           <div className="kv"><span>Missing history</span><span className="mono">{s.missing_history}</span></div>
@@ -148,7 +148,7 @@ export default function Platform({ toast }) {
             <a className="btn sm" href="/slo/export?format=prometheus" target="_blank" rel="noreferrer">Export Prometheus rules</a>
           </div>
         </Card>
-        <Card title="Calibration" subtitle={cal?.method} action={<Label kind="Real" />}>
+        <Card title={tr(lang, "calibrationTitle")} subtitle={cal?.method} action={<Label kind="Real" />}>
           {cal && (
             <div className="stats">
               <Stat label="Attribution precision" value={cal.attribution_precision == null ? "n/a" : fmtPct(cal.attribution_precision, 0)} hint={`${cal.attributions_reviewed} reviewed`} />
@@ -156,12 +156,12 @@ export default function Platform({ toast }) {
               <Stat label="Evidence links valid" value={fmtPct(cal.evidence_path_validity, 0)} hint={`${cal.evidence_cited} citations`} />
             </div>
           )}
-          <p className="small muted">n/a until operators confirm or correct attributions; no self-reported model confidence is shown.</p>
+          <p className="small muted">{tr(lang, "calibrationNote")}</p>
           {(cal?.corrections || []).length > 0 && <p className="small">{cal.corrections.length} learned correction(s) are applied to future incidents.</p>}
         </Card>
       </div>
 
-      <Card title="Remediation pull requests" subtitle={prMeta.git === "real" ? "Real commits in the local GitOps repository; never pushed" : prMeta.label}
+      <Card title={tr(lang, "prsTitle")} subtitle={prMeta.git === "real" ? "Real commits in the local GitOps repository; never pushed" : prMeta.label}
         action={<Label kind={prMeta.git === "real" ? "Real" : "Simulated"} />}>
         {!prs.length && <p className="muted">No PRs yet.</p>}
         <ul className="plain-list">{prs.slice().reverse().map((pr) => (
@@ -169,7 +169,7 @@ export default function Platform({ toast }) {
         ))}</ul>
       </Card>
 
-      <Card title="Per-service SLO summary (14B)" subtitle={apiInfo ? `API ${apiInfo.instance} served ${fmtNum(apiInfo.requests_served)} requests` : undefined}>
+      <Card title={`${tr(lang, "perServiceTitle")} (14B)`} subtitle={apiInfo ? `API ${apiInfo.instance} served ${fmtNum(apiInfo.requests_served)} requests` : undefined}>
         {!svcRows.length && <p className="muted">No service observations recorded yet.</p>}
         {svcRows.length > 0 && (
           <div className="table-scroll">

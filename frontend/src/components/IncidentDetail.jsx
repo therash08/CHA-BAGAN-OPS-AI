@@ -4,11 +4,21 @@ import ActionsPanel, { VerificationPanel } from "./ActionsPanel.jsx";
 import AgentTrajectory from "./AgentTrajectory.jsx";
 import DependencyGraph from "./DependencyGraph.jsx";
 import EvidenceTimeline, { QueryLog, SignalsTable } from "./EvidenceTimeline.jsx";
-import { Card, LIFECYCLE, Pill, Segmented, SeverityBadge, Sheet, Stat, StatusBadge, ago, fmtBurn, fmtNum, fmtPct, fmtTime } from "./ui.jsx";
+import { Card, LIFECYCLE, Pill, Segmented, SeverityBadge, Sheet, Stat, StatusBadge, ago, fmtBurn, fmtNum, fmtPct, fmtTime, tr, useLang } from "./ui.jsx";
 
 const ACTIVE = new Set(["DETECTED", "ATTRIBUTING", "EXECUTING", "VERIFYING", "PLANNING"]);
 
-function Lifecycle({ status }) {
+const LC_KEYS = {
+  DETECTED: "lcDetect",
+  ATTRIBUTING: "lcAttribute",
+  PLANNING: "lcPlan",
+  AWAITING_APPROVAL: "lcApprove",
+  EXECUTING: "lcAct",
+  VERIFYING: "lcVerify",
+  RESOLVED: "lcResolved",
+};
+
+function Lifecycle({ status, lang = "en" }) {
   const side = status === "ESCALATED" || status === "NEEDS_REVIEW";
   const norm = status === "ATTRIBUTED" ? "ATTRIBUTING" : status;
   const idx = LIFECYCLE.indexOf(norm);
@@ -19,8 +29,7 @@ function Lifecycle({ status }) {
         return (
           <li key={s} className={`lc ${state}`} aria-current={state === "now" ? "step" : undefined}>
             <span className="lc-dot" aria-hidden="true" />
-            <span className="lc-l">{{ DETECTED: "Detect", ATTRIBUTING: "Attribute", PLANNING: "Plan", AWAITING_APPROVAL: "Approve",
-              EXECUTING: "Act", VERIFYING: "Verify", RESOLVED: "Resolved" }[s]}</span>
+            <span className="lc-l">{tr(lang, LC_KEYS[s])}</span>
           </li>
         );
       })}
@@ -66,6 +75,7 @@ function Attribution({ incident, refresh, toast }) {
   const [inputText, setInputText] = useState("");
   const [pick, setPick] = useState("");
   const [why, setWhy] = useState("");
+  const [lang] = useLang();
   const role = getIdentity().role;
   const canDecide = role !== "viewer";
   const changes = (a.evidence_view?.changes || []).filter((x) => x.field);
@@ -81,7 +91,7 @@ function Attribution({ incident, refresh, toast }) {
 
   const tone = a.status === "attributed" ? "green" : a.status === "needs_review" || !a.status ? "purple" : "orange";
   return (
-    <Card title="What happened" subtitle={a.mechanism_explain} action={<Pill tone={tone}>{(a.status || "pending").replaceAll("_", " ")}</Pill>}>
+    <Card title={tr(lang, "whatHappened")} subtitle={a.mechanism_explain} action={<Pill tone={tone}>{(a.status || "pending").replaceAll("_", " ")}</Pill>}>
       {a.narrative && <p className="lead">{a.narrative}</p>}
       {a.cause && (
         <div className="cause">
@@ -329,6 +339,7 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
   const setTab = (t) => { setTabState(t); try { sessionStorage.setItem(`chabagan.tab.${id}`, t); } catch { /* ignore */ } };
   const [error, setError] = useState(null);
   const [admin, setAdmin] = useState(false);
+  const [lang] = useLang();
   const version = useRef(-1);
 
   const load = useCallback(async () => {
@@ -359,14 +370,19 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
 
   const pending = (inc.plan?.actions || []).filter((a) => a.safety?.verdict === "require_approval").length;
   const tabs = [
-    { id: "overview", label: "Overview" },
-    { id: "evidence", label: "Evidence" },
-    { id: "agent", label: "Agent", count: (inc.trajectory || []).length },
-    { id: "plan", label: "Plan", count: pending || undefined },
-    { id: "verify", label: "Verify" },
-    { id: "history", label: "History", count: (inc.history || []).length },
-    { id: "review", label: "Review" },
+    { id: "overview", label: tr(lang, "tabOverview") },
+    { id: "evidence", label: tr(lang, "tabEvidence") },
+    { id: "agent", label: tr(lang, "tabAgent"), count: (inc.trajectory || []).length },
+    { id: "plan", label: tr(lang, "tabPlan"), count: pending || undefined },
+    { id: "verify", label: tr(lang, "tabVerify") },
+    { id: "history", label: tr(lang, "tabHistory"), count: (inc.history || []).length },
+    { id: "review", label: tr(lang, "tabReview") },
   ];
+
+  const errRate = inc.indicator?.indicator?.error_rate;
+  const impactText = errRate != null
+    ? (errRate > 0 ? `${fmtPct(errRate, 1)} ${tr(lang, "impactSuffix")}` : tr(lang, "impactHealthy"))
+    : null;
 
   const setLevel = async (level) => {
     try {
@@ -382,7 +398,7 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
   return (
     <div className="detail">
       <div className="detail-top">
-        <button className="btn plain back" onClick={onBack} aria-label="Back to incidents">‹ Incidents</button>
+        <button className="btn plain back" onClick={onBack} aria-label="Back to incidents">‹ {tr(lang, "backToIncidents")}</button>
         <div className="detail-h">
           <div className="row wrap gap-s">
             <SeverityBadge value={inc.severity} large />
@@ -391,32 +407,38 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
             <span className="mono muted small">{inc.id} · v{inc.version}</span>
           </div>
           <h1>{inc.title}</h1>
+          {impactText && (
+            <div className={`impact-banner ${errRate > 0 ? "" : "ok"}`}>
+              <span className="dot" aria-hidden="true" />
+              <span>{impactText}</span>
+            </div>
+          )}
           <p className="muted small">{inc.severity_reason}</p>
           <p className="small muted">Source: <span className="mono">{inc.source?.fixture}</span> ({inc.source?.reading}) · opened {ago(inc.created_at)} · autonomy {inc.effective_autonomy}</p>
           {inc.escalation?.reason && <div className="note bad"><strong>Escalated:</strong> {inc.escalation.reason}</div>}
         </div>
         <div className="detail-actions">
-          <button className="btn plain sm" onClick={() => setAdmin(true)}>Incident controls</button>
+          <button className="btn plain sm" onClick={() => setAdmin(true)}>{tr(lang, "controlsBtn")}</button>
         </div>
-        <Lifecycle status={inc.status} />
+        <Lifecycle status={inc.status} lang={lang} />
         <Segmented label="Incident sections" value={tab} onChange={setTab} options={tabs} />
       </div>
       <div className="detail-body">
         {tab === "overview" && <Overview incident={inc} services={services} refresh={load} toast={toast} />}
         {tab === "evidence" && (
           <div className="stack">
-            <Card title="Evidence timeline"><EvidenceTimeline incident={inc} /></Card>
+            <Card title={tr(lang, "evidenceTimeline")}><EvidenceTimeline incident={inc} /></Card>
             <div className="stack">
-              <Card title="Metric series" subtitle="Each value with the query that produced it"><SignalsTable incident={inc} /></Card>
-              <Card title="Queries issued" subtitle={`${(inc.attribution?.evidence_view?.queries || []).length} queries; bounded per call`}><QueryLog incident={inc} /></Card>
+              <Card title={tr(lang, "metricSeries")} subtitle="Each value with the query that produced it"><SignalsTable incident={inc} /></Card>
+              <Card title={tr(lang, "queriesIssued")} subtitle={`${(inc.attribution?.evidence_view?.queries || []).length} queries; bounded per call`}><QueryLog incident={inc} /></Card>
             </div>
           </div>
         )}
-        {tab === "agent" && <Card title="Agent trajectory" subtitle="Every step, with the guardrail layers it passed"><AgentTrajectory incident={inc} /></Card>}
+        {tab === "agent" && <Card title={tr(lang, "agentTrajectory")} subtitle="Every step, with the guardrail layers it passed"><AgentTrajectory incident={inc} /></Card>}
         {tab === "plan" && <ActionsPanel incident={inc} refresh={load} toast={toast} />}
         {tab === "verify" && <VerificationPanel incident={inc} refresh={load} toast={toast} />}
-        {tab === "history" && <Card title="Event history" subtitle="Append-only; every state change with who and why"><History incident={inc} /></Card>}
-        {tab === "review" && <Card title="Post-incident review" subtitle="Generated from the history"><Review id={inc.id} toast={toast} /></Card>}
+        {tab === "history" && <Card title={tr(lang, "eventHistory")} subtitle="Append-only; every state change with who and why"><History incident={inc} /></Card>}
+        {tab === "review" && <Card title={tr(lang, "postIncidentReview")} subtitle="Generated from the history"><Review id={inc.id} toast={toast} /></Card>}
       </div>
       <Sheet open={admin} onClose={() => setAdmin(false)} title={`Controls for ${inc.id}`}>
         <h4>Autonomy for this incident</h4>

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { ROLES, api, getIdentity, setIdentity } from "../api.js";
-import { Card, Pill, fmtTime, tr, useLang } from "./ui.jsx";
+import { Card, Pill, Segmented, fmtTime, tr, useColorScheme, useLang } from "./ui.jsx";
 
 export default function Settings({ toast, onIdentity }) {
   const [id, setId] = useState(getIdentity());
   const [lang] = useLang();
+  const [scheme, changeScheme] = useColorScheme();
   const [auto, setAuto] = useState(null);
   const [slo, setSlo] = useState(null);
   const [objective, setObjective] = useState("");
@@ -35,9 +36,9 @@ export default function Settings({ toast, onIdentity }) {
 
   return (
     <div className="pad">
-      <header className="page-h"><div><h1>Settings</h1><p className="muted">Who you are, how much the agent may do, and what the SLO means</p></div></header>
+      <header className="page-h"><div><h1>{tr(lang, "settingsTitle")}</h1><p className="muted">{tr(lang, "settingsSub")}</p></div></header>
       <div className="grid-2">
-        <Card title="Your identity (demo)" subtitle="Sent as X-Actor and X-Role; the server enforces every permission">
+        <Card title={tr(lang, "identityTitle")} subtitle="Sent as X-Actor and X-Role; the server enforces every permission">
           <label className="field"><span>Name</span>
             <input value={id.actor} onChange={(e) => saveIdentity({ ...id, actor: e.target.value.slice(0, 60) || "anonymous" })} /></label>
           <div className="role-grid" role="radiogroup" aria-label="Role">
@@ -50,7 +51,7 @@ export default function Settings({ toast, onIdentity }) {
           </div>
         </Card>
 
-        <Card title="Agent autonomy" subtitle="Applies to every open incident; safety guards apply at every level"
+        <Card title={tr(lang, "autonomyTitle")} subtitle="Applies to every open incident; safety guards apply at every level"
           action={auto?.kill_switch ? <Pill tone="red">Kill switch ON</Pill> : <Pill tone="green">{auto?.level || "…"}</Pill>}>
           <div className="row wrap gap-s">
             {["L0", "L1", "L2", "L3"].map((l) => (
@@ -74,7 +75,7 @@ export default function Settings({ toast, onIdentity }) {
           {(auto?.audit || []).length > 0 && <p className="small muted">Last change by {auto.audit[0].after?.changed_by} at {fmtTime(auto.audit[0].after?.changed_at, true)}</p>}
         </Card>
 
-        <Card title="SLO objective" subtitle="Saving recomputes indicators, budgets and tiers for stored observations (no re-ingest). Admin only.">
+        <Card title={tr(lang, "sloObjectiveTitle")} subtitle="Saving recomputes indicators, budgets and tiers for stored observations (no re-ingest). Admin only.">
           {s && (
             <>
               <label className="field"><span>Objective (e.g. 0.999 = 99.9%)</span>
@@ -106,7 +107,7 @@ export default function Settings({ toast, onIdentity }) {
           )}
         </Card>
 
-        <Card title="Telemetry failover drill" subtitle="Two telemetry paths; analysis fails over, and goes read-only when both are down. Admin only.">
+        <Card title={tr(lang, "failoverTitle")} subtitle="Two telemetry paths; analysis fails over, and goes read-only when both are down. Admin only.">
           {["primary", "secondary"].map((p) => {
             const isDown = down.includes(p);
             return (
@@ -121,6 +122,14 @@ export default function Settings({ toast, onIdentity }) {
             );
           })}
           <p className="small">{down.length >= 2 ? "Both paths down: new investigations escalate in read-only mode; nothing is executed." : down.length ? "Failover active: the other path serves every query." : "Normal."}</p>
+        </Card>
+
+        <Card title={tr(lang, "appearanceTitle")} subtitle={tr(lang, "appearanceSub")}>
+          <Segmented label={tr(lang, "appearanceTitle")} value={scheme} onChange={changeScheme} options={[
+            { id: "system", label: tr(lang, "schemeSystem") },
+            { id: "light", label: tr(lang, "schemeLight") },
+            { id: "dark", label: tr(lang, "schemeDark") },
+          ]} />
         </Card>
 
         <Card title={tr(lang, "resetTitle")} subtitle={tr(lang, "resetSub")}>

@@ -153,9 +153,18 @@ export default function IncidentList({ onOpen, toast, reloadKey }) {
       ]} />
       {rows === null && <p className="muted">Loading…</p>}
       {rows && !list.length && (
-        <Empty title={rows.length ? "Nothing here" : "No incidents yet"}
-          body={rows.length ? "Try another filter." : "Replay an observation document to start an investigation."}
-          action={!rows.length && <button className="btn primary" onClick={() => setReplay(true)}>New investigation</button>} />
+        <>
+          <Empty title={rows.length ? tr(lang, "emptyFilterTitle") : tr(lang, "emptyTitle")}
+            body={rows.length ? tr(lang, "emptyFilterBody") : tr(lang, "emptyBody")}
+            action={!rows.length && <button className="btn primary" onClick={() => setReplay(true)}>{tr(lang, "newInvestigation")}</button>} />
+          {!rows.length && (
+            <div className="quick-steps">
+              <div className="quick-step"><strong>{tr(lang, "quickStep1Title")}</strong><span>{tr(lang, "quickStep1Body")}</span></div>
+              <div className="quick-step"><strong>{tr(lang, "quickStep2Title")}</strong><span>{tr(lang, "quickStep2Body")}</span></div>
+              <div className="quick-step"><strong>{tr(lang, "quickStep3Title")}</strong><span>{tr(lang, "quickStep3Body")}</span></div>
+            </div>
+          )}
+        </>
       )}
       <ul className="inc-list">
         {list.map((r) => {

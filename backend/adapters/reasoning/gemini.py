@@ -9,6 +9,7 @@ the incident goes to manual review with the original observations preserved.
 """
 from __future__ import annotations
 
+from typing import Optional
 import json
 import os
 import threading
@@ -66,20 +67,33 @@ class AIUnavailable(RuntimeError):
     pass
 
 
+FLASH_FALLBACKS = [
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.5-flash",
+    "gemini-flash-latest",
+]
+_WORKING_MODEL: Optional[str] = None
+
+
 class GeminiReasoning:
     name = "gemini"
 
     def __init__(self, cfg: dict, breaker: CircuitBreaker = None, api_key: str = None, endpoint: str = None):
         g = cfg.get("gemini", {})
-        raw_model = os.environ.get("GEMINI_MODEL") or g.get("model") or "gemini-flash-latest"
-        self.model = str(raw_model).strip().removeprefix("models/")
+        env_model = (os.environ.get("GEMINI_MODEL") or "").strip()
         ep = (endpoint or os.environ.get("GEMINI_ENDPOINT") or g.get("endpoint") or "https://generativelanguage.googleapis.com/v1beta").strip().rstrip("/")
         if ep.endswith("/models"):
             ep = ep[: -len("/models")]
         self.endpoint = ep
-        self.timeout = float(g.get("timeout_seconds", 8))
+        self._env_pinned = bool(env_model)
+        self._is_default_host = "generativelanguage.googleapis.com" in ep
+        raw_model = env_model or (_WORKING_MODEL if self._is_default_host and _WORKING_MODEL else None) or g.get("model") or "gemini-2.5-flash-lite"
+        self.model = str(raw_model).strip().removeprefix("models/")
+        self.timeout = float(g.get("timeout_seconds", 6))
         if os.environ.get("VERCEL"):
-            self.timeout = min(self.timeout, 8.0)
+            self.timeout = min(self.timeout, 6.0)
         self.max_tokens = int(g.get("max_output_tokens", 2048))
         self._key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
         b = cfg.get("breaker", {})
@@ -106,27 +120,27 @@ class GeminiReasoning:
             pass
         return f"HTTP {code}{detail}"
 
-    def _discover_models(self) -> list[str]:
-        preferred = ["gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]
+    def _discover_models(self, query_api: bool = True) -> list[str]:
         discovered: list[str] = []
-        try:
-            req = urllib.request.Request(
-                f"{self.endpoint}/models",
-                headers={"x-goog-api-key": self._key},
-                method="GET",
-            )
-            with urllib.request.urlopen(req, timeout=min(self.timeout, 4.0)) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            for m in data.get("models") or []:
-                methods = m.get("supportedGenerationMethods") or []
-                name = str(m.get("name") or "").strip().removeprefix("models/")
-                if name and ("generateContent" in methods or not methods):
-                    discovered.append(name)
-        except Exception:
-            pass
-        flash_discovered = [m for m in discovered if "flash" in m.lower() and m not in preferred]
+        if query_api:
+            try:
+                req = urllib.request.Request(
+                    f"{self.endpoint}/models",
+                    headers={"x-goog-api-key": self._key},
+                    method="GET",
+                )
+                with urllib.request.urlopen(req, timeout=min(self.timeout, 4.0)) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                for m in data.get("models") or []:
+                    methods = m.get("supportedGenerationMethods") or []
+                    name = str(m.get("name") or "").strip().removeprefix("models/")
+                    if name and ("generateContent" in methods or not methods):
+                        discovered.append(name)
+            except Exception:
+                pass
+        flash_discovered = [m for m in discovered if "flash" in m.lower() and m not in FLASH_FALLBACKS]
         ordered: list[str] = []
-        for m in preferred + flash_discovered + discovered:
+        for m in FLASH_FALLBACKS + flash_discovered + discovered:
             if m and m not in ordered:
                 ordered.append(m)
         return ordered
@@ -154,19 +168,24 @@ class GeminiReasoning:
             return json.loads(resp.read().decode())
 
     def _generate(self, body: dict, label: str = "Gemini call failed") -> dict:
+        global _WORKING_MODEL
         if not self._key:
             raise AIUnavailable("GEMINI_API_KEY is not set")
         if not self.breaker.allow():
             raise AIUnavailable(f"circuit breaker open after {self.breaker.failures} failures")
         try:
             data = self._post_generate(self.model, body)
+            if self._is_default_host and not self._env_pinned:
+                _WORKING_MODEL = self.model
             self.breaker.success()
             return data
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            code = getattr(e, "code", None)
+            is_retryable = (code in (404, 429, 503)) or isinstance(e, TimeoutError)
+            if is_retryable:
                 tried = {self.model}
-                max_fallbacks = 1 if os.environ.get("VERCEL") else 3
-                candidates = [m for m in self._discover_models() if m not in tried][:max_fallbacks]
+                max_fallbacks = 1 if (isinstance(e, TimeoutError) and os.environ.get("VERCEL")) else 3
+                candidates = [m for m in self._discover_models(query_api=(code == 404)) if m not in tried][:max_fallbacks]
                 last_err: Exception = e
                 for cand in candidates:
                     tried.add(cand)
@@ -174,20 +193,17 @@ class GeminiReasoning:
                         data = self._post_generate(cand, body)
                         self.model = cand
                         self.name = f"gemini:{cand}"
+                        if self._is_default_host and not self._env_pinned:
+                            _WORKING_MODEL = cand
                         self.breaker.success()
                         return data
-                    except urllib.error.HTTPError as ce:
-                        last_err = ce
-                        if ce.code != 404:
-                            break
                     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as ce:
                         last_err = ce
-                        break
+                        ce_code = getattr(ce, "code", None)
+                        if not ((ce_code in (404, 429, 503)) or isinstance(ce, TimeoutError)):
+                            break
                 self.breaker.failure()
                 raise AIUnavailable(f"{label}: {self._http_error_detail(last_err)}") from None
-            self.breaker.failure()
-            raise AIUnavailable(f"{label}: {self._http_error_detail(e)}") from None
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
             self.breaker.failure()
             raise AIUnavailable(f"{label}: {self._http_error_detail(e)}") from None
 

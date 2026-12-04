@@ -195,6 +195,39 @@ export function ago(ts) {
 
 const LANG_KEY = "banglashield_lang";
 const LANG_EVENT = "banglashield-lang";
+const SCHEME_KEY = "color-scheme";
+const SCHEME_EVENT = "banglashield-scheme";
+
+export function getColorScheme() {
+  try {
+    const v = localStorage.getItem(SCHEME_KEY);
+    return v === "light" || v === "dark" ? v : "system";
+  } catch { return "system"; }
+}
+
+export function setColorScheme(mode) {
+  const m = mode === "light" || mode === "dark" ? mode : "system";
+  try {
+    if (m === "system") localStorage.removeItem(SCHEME_KEY);
+    else localStorage.setItem(SCHEME_KEY, m);
+  } catch { /* ignore */ }
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.setAttribute("content", m === "system" ? "light dark" : m);
+  window.dispatchEvent(new CustomEvent(SCHEME_EVENT, { detail: m }));
+  return m;
+}
+
+export function useColorScheme() {
+  const [scheme, setState] = useState(getColorScheme);
+  useEffect(() => {
+    const on = (e) => setState(e.detail || getColorScheme());
+    const onStorage = (e) => { if (e.key === SCHEME_KEY) setColorScheme(getColorScheme()); };
+    window.addEventListener(SCHEME_EVENT, on);
+    window.addEventListener("storage", onStorage);
+    return () => { window.removeEventListener(SCHEME_EVENT, on); window.removeEventListener("storage", onStorage); };
+  }, []);
+  return [scheme, setColorScheme];
+}
 
 export function getLang() {
   try {
@@ -236,9 +269,78 @@ export const T = {
     filterOpen: "Open",
     filterResolved: "Resolved",
     filterAll: "All",
+    emptyTitle: "No incidents yet",
+    emptyFilterTitle: "Nothing in this view",
+    emptyBody: "Replay a Kolapata Pay incident scenario to watch AI attribution, safety guardrails, and verified recovery.",
+    emptyFilterBody: "Try another filter tab above.",
+    quickStep1Title: "1. Replay",
+    quickStep1Body: "Start with Scenario A to ingest real mesh telemetry, metrics, logs, and traces.",
+    quickStep2Title: "2. Attribute & Decide",
+    quickStep2Body: "See cause vs symptom on the service graph and approve guarded fixes in one click.",
+    quickStep3Title: "3. Verify & Learn",
+    quickStep3Body: "Confirm both cause removal and recovery before closing with an audit-ready review.",
+    impactHealthy: "Customer checkout is healthy — internal mesh fault contained",
+    impactSuffix: "of Kolapata Pay checkout requests are failing",
+    backToIncidents: "Incidents",
+    controlsBtn: "Incident controls",
+    lcDetect: "Detect",
+    lcAttribute: "Attribute",
+    lcPlan: "Plan",
+    lcApprove: "Approve",
+    lcAct: "Act",
+    lcVerify: "Verify",
+    lcResolved: "Resolved",
+    tabOverview: "Overview",
+    tabEvidence: "Evidence",
+    tabAgent: "Agent",
+    tabPlan: "Plan",
+    tabVerify: "Verify",
+    tabHistory: "History",
+    tabReview: "Review",
+    whatHappened: "What happened",
+    evidenceTimeline: "Evidence timeline",
+    metricSeries: "Metric series",
+    queriesIssued: "Queries issued",
+    agentTrajectory: "Agent trajectory",
+    eventHistory: "Event history",
+    postIncidentReview: "Post-incident review",
+    actAsApproverPrompt: "Approval needs the approver role.",
+    actAsApproverBtn: "Act as approver (demo identity)",
+    approveBtn: "Approve",
+    rejectBtn: "Reject",
+    executeBtn: "Execute",
+    closeIncidentBtn: "Close incident",
+    lifeApproved: "Approved",
+    lifeQueued: "Queued for the worker",
+    lifeExecuted: "Executed",
+    lifeFailed: "Failed",
+    lifeRefused: "Refused at dispatch",
+    lifeRejected: "Rejected",
+    verificationTitle: "Verification",
+    platformTitle: "Platform",
+    errorBudgetTitle: "Error budget",
+    workerQueueTitle: "Worker & queue",
+    dependenciesTitle: "Dependencies",
+    alertRulesTitle: "Alert rules",
+    sloDefTitle: "SLO definition",
+    calibrationTitle: "Calibration",
+    calibrationNote: "Updates automatically as operators confirm or correct attributions on any incident; no invented confidence %.",
+    prsTitle: "Remediation pull requests",
+    perServiceTitle: "Per-service SLO summary",
     classifierTitle: "AI Log Classifier (Gemini + Guardrail)",
     classifierSub: "Paste an Envoy/mesh log line or pick a preset; <untrusted> input is scanned before classification",
     classifyBtn: "Classify log",
+    settingsTitle: "Settings",
+    settingsSub: "Who you are, appearance theme, agent autonomy, and SLO controls",
+    identityTitle: "Your identity (demo)",
+    autonomyTitle: "Agent autonomy",
+    sloObjectiveTitle: "SLO objective",
+    failoverTitle: "Telemetry failover drill",
+    appearanceTitle: "Appearance",
+    appearanceSub: "Choose Light, Dark, or match your device setting",
+    schemeSystem: "System",
+    schemeLight: "Light",
+    schemeDark: "Dark",
     resetTitle: "Demo data reset",
     resetSub: "Restore the clean baseline incident queue before a live judge run. Admin only.",
     resetBtn: "Reset demo database",
@@ -249,7 +351,7 @@ export const T = {
     navPlatform: "প্ল্যাটফর্ম (Platform)",
     navSettings: "সেটিংস (Settings)",
     readyOk: "সব সিস্টেম সচল",
-    readyRo: "শুধুমাত্র দেখার মোড (Read-only)",
+    readyRo: "শুধু দেখার মোড (Read-only)",
     readyBad: "এপিআই প্রস্তুত নয়",
     incidentsTitle: "ঘটনাসমূহ (Incidents)",
     incidentsSub: "কলাপাতা পে (BDT) পেমেন্ট নেটওয়ার্ক · বিকাশ / নগদ / কার্ড চেকআউট SLO · সময় BST (UTC+6)",
@@ -258,9 +360,78 @@ export const T = {
     filterOpen: "চলমান",
     filterResolved: "সমাধান হয়েছে",
     filterAll: "সবগুলো",
+    emptyTitle: "এখনও কোনো ইনসিডেন্ট নেই",
+    emptyFilterTitle: "এই ফিল্টারে কোনো তথ্য নেই",
+    emptyBody: "কলাপাতা পে-এর একটি সিনারিও রিপ্লে করে এআই বিশ্লেষণ, গার্ডরেইল ও নিরাপদ সমাধান দেখুন।",
+    emptyFilterBody: "উপরের অন্য একটি ফিল্টার ট্যাব নির্বাচন করুন।",
+    quickStep1Title: "১. রিপ্লে (Replay)",
+    quickStep1Body: "Scenario A দিয়ে রিয়েল মেট্রিক্স, লগ ও ট্রেস ডেটা লোড করুন।",
+    quickStep2Title: "২. কারণ নির্ণয় ও অনুমোদন",
+    quickStep2Body: "সার্ভিস গ্রাফে মূল কারণ দেখুন এবং এক ক্লিকে সমাধান অনুমোদন করুন।",
+    quickStep3Title: "৩. যাচাই ও সমাপ্তি",
+    quickStep3Body: "কারণ ও উপসর্গ উভয়ই ঠিক হয়েছে নিশ্চিত করে অডিট-রেডি রিভিউসহ বন্ধ করুন।",
+    impactHealthy: "গ্রাহকের চেকআউট স্বাভাবিক — অভ্যন্তরীণ মেশ ত্রুটি নিয়ন্ত্রিত",
+    impactSuffix: "কলাপাতা পে চেকআউট রিকোয়েস্ট ব্যর্থ হচ্ছে",
+    backToIncidents: "ঘটনাসমূহ",
+    controlsBtn: "নিয়ন্ত্রণ (Controls)",
+    lcDetect: "শনাক্ত",
+    lcAttribute: "কারণ নির্ণয়",
+    lcPlan: "পরিকল্পনা",
+    lcApprove: "অনুমোদন",
+    lcAct: "প্রয়োগ",
+    lcVerify: "যাচাই",
+    lcResolved: "সমাধান",
+    tabOverview: "সংক্ষিপ্ত",
+    tabEvidence: "প্রমাণ",
+    tabAgent: "এজেন্ট",
+    tabPlan: "পরিকল্পনা",
+    tabVerify: "যাচাই",
+    tabHistory: "ইতিহাস",
+    tabReview: "রিভিউ",
+    whatHappened: "কী ঘটেছে (মূল কারণ)",
+    evidenceTimeline: "প্রমাণের সময়রেখা",
+    metricSeries: "মেট্রিক সিরিজ",
+    queriesIssued: "চালানো কোয়েরিসমূহ",
+    agentTrajectory: "এজেন্টের ধাপসমূহ",
+    eventHistory: "ইভেন্ট ইতিহাস",
+    postIncidentReview: "ঘটনা-পরবর্তী পর্যালোচনা",
+    actAsApproverPrompt: "অনুমোদনের জন্য approver রোল প্রয়োজন।",
+    actAsApproverBtn: "অ্যাপ্রুভার হিসেবে কাজ করুন (ডেমো)",
+    approveBtn: "অনুমোদন করুন",
+    rejectBtn: "বাতিল করুন",
+    executeBtn: "কার্যকর করুন",
+    closeIncidentBtn: "ইনসিডেন্ট বন্ধ করুন",
+    lifeApproved: "অনুমোদিত",
+    lifeQueued: "ওয়ার্কারের জন্য কিউতে আছে",
+    lifeExecuted: "কার্যকর হয়েছে",
+    lifeFailed: "ব্যর্থ হয়েছে",
+    lifeRefused: "ডিসপ্যাচে বাতিল",
+    lifeRejected: "প্রত্যাখ্যাত",
+    verificationTitle: "রিকভারি যাচাইকরণ",
+    platformTitle: "প্ল্যাটফর্ম",
+    errorBudgetTitle: "এরর বাজেট",
+    workerQueueTitle: "ওয়ার্কার ও কিউ",
+    dependenciesTitle: "নির্ভরশীল সিস্টেমসমূহ",
+    alertRulesTitle: "অ্যালার্ট নিয়মসমূহ",
+    sloDefTitle: "SLO সংজ্ঞা",
+    calibrationTitle: "এআই ক্যালিব্রেশন",
+    calibrationNote: "অপারেটর কারণ নিশ্চিত বা সংশোধন করলে স্বয়ংক্রিয়ভাবে আপডেট হয়; কোনো অনুমানকৃত % দেখানো হয় না।",
+    prsTitle: "সমাধান পুল রিকোয়েস্ট (PR)",
+    perServiceTitle: "সার্ভিস-ভিত্তিক SLO সারসংক্ষেপ",
     classifierTitle: "এআই লগ ক্লাসিফায়ার (Gemini + গার্ডরেইল)",
     classifierSub: "যেকোনো প্রক্সি লগ দিন বা প্রিসেট বেছে নিন; প্রম্পট ইনজেকশন আগে থেকেই স্ক্যান করা হয়",
     classifyBtn: "লগ বিশ্লেষণ করুন",
+    settingsTitle: "সেটিংস (Settings)",
+    settingsSub: "পরিচয়, থিম মোড, অটোনমি এবং SLO কনফিগারেশন",
+    identityTitle: "আপনার পরিচয় (ডেমো)",
+    autonomyTitle: "এজেন্ট অটোনমি",
+    sloObjectiveTitle: "SLO লক্ষ্য",
+    failoverTitle: "টেলিমেট্রি ফেইলওভার ড্রিল",
+    appearanceTitle: "থিম ও দৃশ্যপট (Appearance)",
+    appearanceSub: "সিস্টেম, লাইট অথবা ডার্ক মোড বেছে নিন",
+    schemeSystem: "সিস্টেম",
+    schemeLight: "লাইট",
+    schemeDark: "ডার্ক",
     resetTitle: "ডেমো ডেটা রিসেট",
     resetSub: "জাজিং ডেমোর আগে ইনসিডেন্ট তালিকা পরিষ্কার অবস্থায় ফিরিয়ে আনুন (শুধু অ্যাডমিন)।",
     resetBtn: "ডেমো ডেটা রিসেট করুন",

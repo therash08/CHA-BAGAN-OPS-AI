@@ -6,9 +6,9 @@ reasoning:
   adapter: auto                 # auto | gemini | rules | fault
   on_ai_failure: manual_review  # manual_review: keep the rules suggestion but route to NEEDS_REVIEW
   gemini:
-    model: gemini-flash-latest
+    model: gemini-2.5-flash-lite
     endpoint: https://generativelanguage.googleapis.com/v1beta
-    timeout_seconds: 8             # fail fast to the rules fallback; non-thinking flash calls answer in a few seconds
+    timeout_seconds: 6             # fail fast or fail over to next Flash model; non-thinking flash calls answer in ~1-2s
     max_output_tokens: 2048
   breaker:
     failure_threshold: 3

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, getIdentity, setIdentity } from "../api.js";
-import { Card, Label, Pill, Sheet, fmtPct, fmtTime } from "./ui.jsx";
+import { Card, Label, Pill, Sheet, fmtPct, fmtTime, tr, useLang } from "./ui.jsx";
 
 // Plan, approval and execution controls. The server decides what is allowed; the UI shows the
 // safety-chain verdict for each action and only offers buttons the caller's role could use.
@@ -22,20 +22,20 @@ const can = (perm) => CAN[perm].includes(getIdentity().role);
 
 // What has happened to the action since planning; once set, it replaces the plan-time verdict.
 const LIFECYCLE = {
-  approval_granted: { tone: "green", label: "Approved" },
-  action_queued: { tone: "blue", label: "Queued for the worker" },
-  action_executed: { tone: "green", label: "Executed" },
-  action_replayed: { tone: "green", label: "Executed" },
-  action_failed: { tone: "red", label: "Failed" },
-  action_refused: { tone: "red", label: "Refused at dispatch" },
-  approval_rejected: { tone: "gray", label: "Rejected" },
+  approval_granted: { tone: "green", key: "lifeApproved" },
+  action_queued: { tone: "blue", key: "lifeQueued" },
+  action_executed: { tone: "green", key: "lifeExecuted" },
+  action_replayed: { tone: "green", key: "lifeExecuted" },
+  action_failed: { tone: "red", key: "lifeFailed" },
+  action_refused: { tone: "red", key: "lifeRefused" },
+  approval_rejected: { tone: "gray", key: "lifeRejected" },
 };
 
-function ActAsApprover() {
+function ActAsApprover({ lang = "en" }) {
   return (
     <span className="row gap-s wrap">
-      <span className="small muted">Approval needs the approver role.</span>
-      <button className="btn sm" onClick={() => setIdentity({ ...getIdentity(), role: "approver" })}>Act as approver (demo identity)</button>
+      <span className="small muted">{tr(lang, "actAsApproverPrompt")}</span>
+      <button className="btn sm" onClick={() => setIdentity({ ...getIdentity(), role: "approver" })}>{tr(lang, "actAsApproverBtn")}</button>
     </span>
   );
 }
@@ -57,7 +57,7 @@ function GuardList({ guards }) {
   );
 }
 
-function ActionCard({ incident, action, act, busy }) {
+function ActionCard({ incident, action, act, busy, lang = "en" }) {
   const v = VERDICT[action.safety?.verdict] || { tone: "gray", label: action.safety?.verdict };
   const rec = incident.actions?.[action.action_id] || {};
   const [showGuards, setShowGuards] = useState(false);
@@ -78,7 +78,7 @@ function ActionCard({ incident, action, act, busy }) {
           <div className="row gap-s wrap">
             <span className="step-badge">Step {action.step ?? "—"}</span>
             <strong className="mono">{action.type}</strong>
-            {life ? <Pill tone={life.tone}>{life.label}</Pill> : <Pill tone={v.tone}>{v.label}</Pill>}
+            {life ? <Pill tone={life.tone}>{tr(lang, life.key)}</Pill> : <Pill tone={v.tone}>{v.label}</Pill>}
             {approved && grant.actor && <Pill tone="green">Approved by {grant.actor}</Pill>}
             {!life && rec.last && <Pill tone="gray">{rec.last.replaceAll("_", " ")}</Pill>}
             {action.edited_by && <Pill tone="purple">Edited by {action.edited_by}</Pill>}
@@ -116,18 +116,18 @@ function ActionCard({ incident, action, act, busy }) {
       <div className="action-bar">
         {can("approve") && approvable && !approved && (
           <>
-            <button className="btn primary" disabled={busy} onClick={() => act("approve", action)}>Approve</button>
-            <button className="btn" disabled={busy} onClick={() => act("reject", action)}>Reject</button>
+            <button className="btn primary" disabled={busy} onClick={() => act("approve", action)}>{tr(lang, "approveBtn")}</button>
+            <button className="btn" disabled={busy} onClick={() => act("reject", action)}>{tr(lang, "rejectBtn")}</button>
           </>
         )}
         {can("execute") && executable && action.type !== "escalate" && (
           <button className="btn" disabled={busy} onClick={() => act("execute", action)}
-            title="Submits the action; the server refuses with a clear reason when approval is missing">Execute</button>
+            title="Submits the action; the server refuses with a clear reason when approval is missing">{tr(lang, "executeBtn")}</button>
         )}
         {can("plan") && ["AWAITING_APPROVAL", "PLANNING", "ESCALATED"].includes(st) && action.to_value != null && (
           <button className="btn plain" disabled={busy} onClick={() => setEditing(true)}>Edit value</button>
         )}
-        {!can("approve") && approvable && action.safety?.verdict === "require_approval" && !approved && <ActAsApprover />}
+        {!can("approve") && approvable && action.safety?.verdict === "require_approval" && !approved && <ActAsApprover lang={lang} />}
       </div>
       <Sheet open={editing} onClose={() => setEditing(false)} title={`Edit ${action.type}`}
         footer={<>
@@ -156,6 +156,7 @@ function ActionCard({ incident, action, act, busy }) {
 
 export default function ActionsPanel({ incident, refresh, toast }) {
   const [busy, setBusy] = useState(false);
+  const [lang] = useLang();
   const plan = incident.plan || {};
   const actions = plan.actions || [];
   const id = incident.id;
@@ -195,7 +196,7 @@ export default function ActionsPanel({ incident, refresh, toast }) {
   return (
     <div className="stack">
       {plan.summary && <p className="lead">{plan.summary}</p>}
-      {actions.map((a) => <ActionCard key={a.action_id} incident={incident} action={a} act={act} busy={busy} />)}
+      {actions.map((a) => <ActionCard key={a.action_id} incident={incident} action={a} act={act} busy={busy} lang={lang} />)}
     </div>
   );
 }
@@ -203,6 +204,7 @@ export default function ActionsPanel({ incident, refresh, toast }) {
 export function VerificationPanel({ incident, refresh, toast }) {
   const v = incident.verification || {};
   const [busy, setBusy] = useState(false);
+  const [lang] = useLang();
   const applied = incident.simulated_cluster?.applied || [];
   const pr = applied.map((a) => a.pr).filter(Boolean).pop();
   const others = applied.filter((a) => !a.pr);
@@ -246,7 +248,7 @@ export function VerificationPanel({ incident, refresh, toast }) {
           ))}</ul>
         </Card>
       )}
-      <Card title="Verification" subtitle="Recovery must hold over the hold period before closure" action={<Label kind="Simulated" />}>
+      <Card title={tr(lang, "verificationTitle")} subtitle="Recovery must hold over the hold period before closure" action={<Label kind="Simulated" />}>
         {!v.result && <p className="muted">No verification recorded yet. {incident.status === "EXECUTING" ? "The worker is executing the action." : ""}</p>}
         {v.result && (
           <>
@@ -274,9 +276,9 @@ export function VerificationPanel({ incident, refresh, toast }) {
           </>
         )}
         {incident.status === "VERIFYING" && v.ok && can("close") && (
-          <div className="action-bar"><button className="btn primary" disabled={busy} onClick={close}>Close incident</button></div>
+          <div className="action-bar"><button className="btn primary" disabled={busy} onClick={close}>{tr(lang, "closeIncidentBtn")}</button></div>
         )}
-        {incident.status === "VERIFYING" && v.ok && !can("close") && <ActAsApprover />}
+        {incident.status === "VERIFYING" && v.ok && !can("close") && <ActAsApprover lang={lang} />}
       </Card>
     </div>
   );

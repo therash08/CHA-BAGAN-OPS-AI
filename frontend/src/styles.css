@@ -29,16 +29,20 @@
   --teal-bg: rgba(48, 176, 199, 0.15);
   --purple-bg: rgba(175, 82, 222, 0.14);
   --gray-bg: rgba(142, 142, 147, 0.16);
-  --radius: 16px;
+  --radius: 18px;
   --radius-s: 10px;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 18px rgba(0, 0, 0, 0.05);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
     --bg: #000000;
     --bg-2: #1c1c1e;
     --bg-3: #2c2c2e;
@@ -69,6 +73,38 @@
     --shadow: none;
     color-scheme: dark;
   }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --bg: #000000;
+  --bg-2: #1c1c1e;
+  --bg-3: #2c2c2e;
+  --fill: rgba(118, 118, 128, 0.24);
+  --fill-2: rgba(118, 118, 128, 0.36);
+  --sep: rgba(84, 84, 88, 0.6);
+  --text: #f2f2f7;
+  --text-2: rgba(235, 235, 245, 0.68);
+  --text-3: rgba(235, 235, 245, 0.42);
+  --accent: #30d158;
+  --accent-ink: #00230f;
+  --blue: #409cff;
+  --green: #30d158;
+  --red: #ff6961;
+  --orange: #ffb340;
+  --yellow: #ffd426;
+  --teal: #5de6ff;
+  --purple: #da8fff;
+  --gray: #aeaeb2;
+  --blue-bg: rgba(64, 156, 255, 0.2);
+  --green-bg: rgba(48, 209, 88, 0.2);
+  --red-bg: rgba(255, 105, 97, 0.2);
+  --orange-bg: rgba(255, 179, 64, 0.2);
+  --yellow-bg: rgba(255, 212, 38, 0.18);
+  --teal-bg: rgba(93, 230, 255, 0.16);
+  --purple-bg: rgba(218, 143, 255, 0.18);
+  --gray-bg: rgba(174, 174, 178, 0.18);
+  --shadow: none;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -102,7 +138,9 @@ pre { margin: 0; }
 .app { display: grid; grid-template-columns: 248px 1fr; min-height: 100%; }
 .sidebar {
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 18px;
-  padding: 22px 14px; background: var(--bg-2); border-right: 1px solid var(--sep);
+  padding: 22px 14px; background: color-mix(in srgb, var(--bg-2) 86%, transparent);
+  backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-right: 1px solid var(--sep); overflow-y: auto;
 }
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px; }
 .brand img { border-radius: 9px; }
@@ -142,11 +180,23 @@ pre { margin: 0; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 
 /* ---------------------------------------------------------------- cards */
-.card { background: var(--bg-2); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; }
+.card { background: var(--bg-2); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); border: 1px solid color-mix(in srgb, var(--sep) 60%, transparent); min-width: 0; }
 .grid-3 + .card, .card + .grid-2 { margin-top: 16px; }
 .card-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
 .card-h .sub { color: var(--text-2); font-size: 13px; margin: 2px 0 0; }
 .lead { font-size: 16px; line-height: 1.5; }
+.impact-banner {
+  display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 4px; padding: 6px 12px;
+  border-radius: 12px; background: var(--red-bg); color: var(--red); font-size: 14px; font-weight: 600;
+}
+.impact-banner.ok { background: var(--blue-bg); color: var(--blue); }
+.impact-banner .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.quick-steps {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 18px auto 0; max-width: 780px; text-align: left;
+}
+.quick-step { background: var(--bg-2); border: 1px solid color-mix(in srgb, var(--sep) 60%, transparent); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
+.quick-step strong { display: block; font-size: 13.5px; color: var(--text); margin-bottom: 2px; }
+.quick-step span { font-size: 12.5px; color: var(--text-2); }
 
 /* ---------------------------------------------------------------- badges, pills */
 .badge, .pill {
@@ -282,7 +332,7 @@ table.diff .new, .new { color: var(--green); font-weight: 600; }
 .empty h3 { color: var(--text); margin-bottom: 4px; }
 
 /* ---------------------------------------------------------------- incident list */
-.inc-list { list-style: none; margin: 0; padding: 0; background: var(--bg-2); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.inc-list { list-style: none; margin: 0; padding: 0; background: var(--bg-2); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid color-mix(in srgb, var(--sep) 60%, transparent); }
 .inc-list:empty { display: none; }
 .inc-list li + li { border-top: 1px solid var(--sep); }
 .inc-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px 14px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -316,6 +366,9 @@ table.diff .new, .new { color: var(--green); font-weight: 600; }
 .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--green); }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled), .inc-row:active, .segmented button:active { transform: scale(0.985); }
+}
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } * { transition: none !important; } }
 
 /* ---------------------------------------------------------------- dependency graph */
@@ -455,6 +508,7 @@ table.diff .new, .new { color: var(--green); font-weight: 600; }
 table.data td.num { white-space: nowrap; }
 .lead, .kv > span, .tl-text, .step-thought, .step-result, .note { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
+  .quick-steps { grid-template-columns: 1fr; }
   .graph-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .graph { min-width: 620px; }
 }
