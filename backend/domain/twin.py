@@ -17,7 +17,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Optional
 
-from .model import BST, iso
+from .model import BST
 
 _LIMIT_KEYS = ("maxConnections", "http1MaxPendingRequests", "http2MaxRequests")
 _MESH_KINDS = ("DestinationRule", "VirtualService", "EnvoyFilter", "PeerAuthentication")

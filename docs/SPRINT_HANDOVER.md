@@ -1,82 +1,63 @@
 # Sprint handover
 
-For whoever picks this up next, whether a team member or a later session. Read this first, then [REQUIREMENT_MATRIX.md](REQUIREMENT_MATRIX.md).
+For any engineer or reviewer picking up the repository next. Start with [`JUDGE_GUIDE.md`](JUDGE_GUIDE.md) and [`REQUIREMENT_MATRIX.md`](REQUIREMENT_MATRIX.md).
 
 ## State of the tree
 
-- The code, tests and docs are complete for everything marked VERIFIED.
-- **Nothing has been committed or pushed.** The team uploads this tree to `therash08/Bangla-ShieldAI`.
-  - Commit by owner, as in [TASK_BOARD.md](TASK_BOARD.md).
-  - Record the first commit SHA in `TEST_EVIDENCE.md §1`.
-- Runtime state lives in `var/` (git-ignored): the SQLite DB, the PostgreSQL cluster, the local GitOps repository for revert PRs, logs and pids. `var/` is safe to delete; it is recreated on start.
-- `.env` is git-ignored; copy it from `.env.example`. **Never commit keys.** The GitHub token pasted in an earlier session must be revoked and never used.
+- **Published repository:** [`therash08/CHA-BAGAN-OPS-AI`](https://github.com/therash08/CHA-BAGAN-OPS-AI) (`main` branch, CI workflow at [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
+- **Live deployment:** [`cha-bagan-ops-ai.vercel.app`](https://cha-bagan-ops-ai.vercel.app/).
+- Code, tests, UI (`#/architecture`, `#/guide`, `#/incidents`, `#/platform`, `#/settings`), ADRs (`0001`–`0006`), and verification docs are up to date for everything marked **VERIFIED**.
+- Runtime state lives in `var/` (git-ignored): the SQLite DB, the PostgreSQL cluster, the local GitOps repository for revert PRs, logs, and pids. `var/` is safe to delete and recreated on start.
+- `.env` is git-ignored; copy it from `.env.example`. **Never commit real keys.**
 
 ## How to run (5 minutes)
 
 ```bash
 python -m pip install -r requirements.txt
-```
-
-```bash
 (cd frontend && npm ci && npm run build)
-```
-
-```bash
 python -m pytest
 ```
 
+For the full multi-instance R17 stack (PostgreSQL + 2 APIs + nginx + worker):
+
 ```bash
 bash scripts/setup_postgres.sh
-```
-
-```bash
 export DATABASE_URL=postgresql://chabagan@127.0.0.1:55432/chabagan
-```
-
-```bash
 bash scripts/start_stack.sh
 ```
 
-Then open http://127.0.0.1:8080 and follow the demo script in the README.
+Then open `http://127.0.0.1:8080` and follow [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md).
 
-When the integration tests run against PostgreSQL, use a database the live stack is **not** using, because the tests reset it.
+When running `tests/integration` against PostgreSQL, point `CHABAGAN_TEST_DATABASE_URL` at a dedicated test database (not the live stack's database), because integration tests reset the target database.
 
 ## Where things are
 
 | Need | Look at |
 |---|---|
-| The eight-stage pipeline | `backend/app/service.py::_pipeline` |
-| Why something was attributed | `backend/domain/attribution.py::rank_candidates`, `attribute` |
-| Why an action was refused | `backend/domain/safety.py` (one class per guard) and `config/safety.yaml` |
-| Agent loop and guardrails | `backend/domain/agent.py`, `backend/domain/guardrails.py`, `config/agent.yaml` |
-| 72 h evaluation | `backend/domain/slo72.py`, `backend/app/slo_service.py::_counter_slo` |
-| Store, outbox, idempotency | `backend/adapters/store/sql.py`, `backend/app/worker.py` |
-| Git saga | `backend/adapters/remediation/gitpr.py` |
-| Telemetry adapters and failover | `backend/adapters/fixture/telemetry.py`, `backend/adapters/telemetry/live.py`, `backend/app/container.py` |
-| UI | `frontend/src/components/*.jsx`, `frontend/src/styles.css` |
+| Eight-stage pipeline & event-sourced coordinator | `backend/app/service.py::_pipeline`, `DomainEventBus` in `backend/app/events.py` |
+| Attribution, 5-layer Causal DAG & falsification | `backend/domain/attribution.py`, `backend/domain/causal.py` |
+| Counterfactual Digital Twin & 11-guard safety chain | `backend/domain/twin.py`, `backend/domain/safety.py`, `config/safety.yaml` |
+| Bounded agent, 6 guardrails, CaMeL taint & SHA-256 ledger | `backend/domain/agent.py`, `backend/domain/guardrails.py`, `backend/domain/provenance.py`, `backend/domain/proof.py` |
+| 72 h counter evaluator | `backend/domain/slo72.py`, `backend/app/slo_service.py::_counter_slo` |
+| Store, outbox, idempotency, Bulkheads & RetryBudgets | `backend/adapters/store/sql.py`, `backend/app/worker.py`, `backend/adapters/resilience.py` |
+| Git PR saga (local repo + simulated fallback) | `backend/adapters/remediation/gitpr.py` |
+| Telemetry adapters & failover | `backend/adapters/fixture/telemetry.py`, `backend/adapters/telemetry/live.py`, `backend/app/container.py` |
+| Apple iOS React Web UI | `frontend/src/components/*.jsx`, `frontend/src/styles.css` |
 
-## Decisions already made (do not re-litigate)
+## Decisions already made
 
-- **Corrected reading.** The platform uses the Section 17 corrected reading (`fixtures/corrected/`). Part I files still replay.
-- **Missing history.** The default is `assume_clean`, which is stated in every output. Switch it in Settings or with `PUT /slo {"missing_history": "assume_sustained"}`.
-- **Git remediation** always runs at L1: a human confirms it.
-- **No invented confidence numbers.** Calibration shows n/a until humans review attributions.
+- **Corrected reading.** Uses Section 17 corrected fixtures (`fixtures/corrected/`). Original Part I fixtures remain replayable.
+- **Missing history.** Defaults to `assume_clean` and states this explicitly everywhere. Switchable via Settings or `PUT /slo {"missing_history": "assume_sustained"}`.
+- **Git remediation** always runs at `L1` (human confirmation required).
+- **No invented confidence numbers.** Calibration displays `n/a` until human operators review attributions; `strip_probability_claims()` removes invented model percentages.
 
-## Next tasks
+## Follow-up tasks for live-cluster environments
 
 | # | Task | Owner | Done when |
 |---|---|---|---|
-| 1 | `docker compose -f deploy/docker-compose.yml up --build` on a laptop with ~8 GB RAM. Then `otelcol-contrib validate --config deploy/otel-collector.yaml` | M1 | All services healthy; the Collector config is valid. Fix any exporter or processor option the validator rejects (the config was not validated in the sandbox) |
-| 2 | `python tools/replay_otlp.py I --shift-to-now`. Then convert counters with `tools/counters_to_openmetrics.py I`, backfill Prometheus with promtool, and replay I with `CHABAGAN_TELEMETRY_PRIMARY=live` | M1, M4 | Same attribution as the fixture path; queries visible in the Prometheus / Loki / Tempo UIs |
-| 3 | R7 faults: `replay_otlp.py --split`, a broken traceparent, dropped exemplars, `docker compose stop otel-collector` for 90 s | M1 | Each shows as a labelled gap or degraded mode; no double count |
-| 4 | Gemini: put `GEMINI_API_KEY` in `.env`; replay A, Q and R with `reasoning: gemini` | M4 | Trajectory shows model steps and tokens; guardrails still hold |
-| 5 | R11: push the saga's branch to a sandbox remote with CI; record the sync from the controller | M3 | PR with CI status; `sync_confirmed` from a real controller |
-| 6 | 14A rollback through the R5 path (revert PR on the platform's own deployment manifest) | M3 | Same code path as R5 |
-| 7 | J: use the 72 h series to find the peak at which the old limit binds | M4 | J attributed to the old cut; recent commit ruled out |
-| 8 | ~~14B latency~~ — done: `scripts/drills/latency_report.py`, see TEST_EVIDENCE §10 | M1 | Done |
-| 9 | Rehearse the 3-minute demo; prepare Q&A on the ADRs | All | Under 3 minutes |
-
-## Open questions for the team
-
-- Confirm with the organisers that AI assistants are allowed (see the note in the team's CLAUDE.md).
-- Decide `missing_history` for the demo. `assume_clean` gives A a 1 h burn of 11.8×, so no tier fires. `assume_sustained` pages (SEV-1 either way, from the 5 m window and the policy).
+| 1 | `docker compose -f deploy/docker-compose.yml up --build` on a networked Docker host + `otelcol-contrib validate --config deploy/otel-collector.yaml` | M1 | All containers healthy and Collector pipeline validated cleanly |
+| 2 | `python tools/replay_otlp.py I --shift-to-now` + `CHABAGAN_TELEMETRY_PRIMARY=live` against running Prometheus / Loki / Tempo | M1, M4 | Same attribution as fixture path; PromQL/LogQL/TraceQL queries visible in backends |
+| 3 | R7 injected faults against live Collector (`--split`, broken traceparent, dropped exemplars, 90s Collector stop) | M1 | Each fault surfaced in `pipeline_faults()` / degraded mode without double counting |
+| 4 | Provision managed PostgreSQL `DATABASE_URL` on Vercel alongside `GEMINI_API_KEY` | M1 | Multi-instance serverless state persists in shared Postgres (eliminating ephemeral `/tmp` SQLite splits) |
+| 5 | R11 remote Git + real Argo/Flux sync webhook integration | M3 | Revert PR pushed to remote Git host with controller `sync_confirmed` |
+| 6 | Peak-burn recording for Scenario J so 3h-old limit cut fires active incident attribution (beyond current latent risk / peak-cliff warning) | M4 | Scenario J attributes to older cut while ruling out recent commit |

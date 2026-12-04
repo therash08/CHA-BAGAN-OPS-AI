@@ -322,3 +322,15 @@ def test_renamed_identifiers_change_the_answer(svc, cases_part1):
     cause = inc["attribution"]["cause"]
     assert cause["change_event"] == "5eed0b7"
     assert "ledger-core" in cause["target"] and cause["field"] == exp["field"]
+
+
+def test_recompute_all_skips_alert_stream_incidents(svc):
+    """Alert-stream incidents opened via /alerts/ingest carry no observation_id; SLO recompute
+    must skip them cleanly rather than failing with NotFound('stored observation missing')."""
+    svc.ingest_alerts([
+        {"service": "payments-api", "upstream": "ledger-service"},
+        {"service": "checkout-bff", "upstream": "ledger-service"},
+    ], "alice", "responder", window_seconds=300)
+    out = svc.update_slo({"objective": 0.99}, "admin", "admin")
+    assert out["overrides"]["objective"] == 0.99
+

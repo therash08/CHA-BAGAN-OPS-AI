@@ -187,7 +187,8 @@ def test_no_scenario_ids_hard_coded_in_platform_code():
     pat = re.compile(r"""["'](a41f9c2|f3e8d21|c0ffe42|e19b7d3|scenario-[A-R])["']""")
     hits = [(p.name, m.group(0)) for p in (ROOT / "backend").rglob("*.py") for m in pat.finditer(p.read_text(encoding="utf-8"))]
     assert not hits, hits
-    
+
+
 def test_r7_pipeline_faults_detect_all_four_conditions():
     from datetime import datetime, timezone
 

@@ -1,5 +1,7 @@
 # CHA-BAGAN OPS AI
 
+[![CI Verification](https://github.com/therash08/CHA-BAGAN-OPS-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/therash08/CHA-BAGAN-OPS-AI/actions/workflows/ci.yml)
+
 **CAUSAL-SHIELD v2.0 · An agentic, neuro-symbolic incident commander for the Kolapata Pay service mesh.**
 BanglaShield AI (Team 08), AI Builders Hackathon 2026 finale.
 
@@ -18,6 +20,7 @@ Each stage records its reason, evidence, and tamper-evident SHA-256 link. A boun
 
 | | |
 |---|---|
+| **Judge Verification Map & Quick-Check Guide** | [`docs/JUDGE_GUIDE.md`](docs/JUDGE_GUIDE.md) (`R1–R17`, `14A–14D`, `A–R`, `CAUSAL-SHIELD v2.0` -> files/endpoints/tests) |
 | Replay evaluation of every scenario | [`docs/EVALUATION.md`](docs/EVALUATION.md) (`python scripts/evaluate.py`) |
 | Status of every requirement | [`docs/REQUIREMENT_MATRIX.md`](docs/REQUIREMENT_MATRIX.md) (honest labels: VERIFIED / IMPLEMENTED BUT NOT VERIFIED / PARTIAL / MISSING / BLOCKED) |
 | Architecture, C4, patterns | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/adr/`](docs/adr/) |

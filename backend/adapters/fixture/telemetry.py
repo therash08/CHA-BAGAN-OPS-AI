@@ -10,8 +10,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Optional
 
-from backend.domain.model import LogLine, MetricSample, Span, TelemetryBundle, digest, iso
-from backend.domain.query import QueryError, parse_logql, parse_promql, parse_traceql
+from backend.domain.model import MetricSample, Span, TelemetryBundle, digest, iso
+from backend.domain.query import parse_logql, parse_promql, parse_traceql
 from backend.domain.slo72 import increases
 
 
