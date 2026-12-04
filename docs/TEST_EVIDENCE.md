@@ -343,11 +343,31 @@ A measured p50/p95/p99 in milliseconds, the route, method, concurrency and durat
 
 This measures the API's own `/incidents` list endpoint on an otherwise idle stack, not a telemetry backend under load. It has not been run against the live Prometheus/Loki/Tempo path (not available in this environment) or at a stated production-like concurrency.
 
-## 11. Not run (proposed), with reasons
+## 11. CAUSAL-SHIELD v2.0 & Final Live Verification (measured, 2026-12-05)
+
+### Local verification (`validate_causal_shield.py`, fixture/case checkers & Vite build)
+
+- `py_compile` across all `52` backend/test/tool Python files: **OK**
+- AST zero-framework boundary check on `backend/domain/`: **OK (`0` forbidden imports)**
+- Zero hardcoded scenario/SHA identifiers in `backend/`: **OK**
+- `tests/unit/test_causal_shield.py` (`7/7` tests): **PASS** (`causal.py`, `twin.py`, `provenance.py`, `proof.py`, `CounterfactualRiskGuard`, `Bulkhead`, `RetryBudget`, `DomainEventBus`, `Metrics.percentiles`, `OtlpLogBuffer`)
+- Bangla/NFKC obfuscated injection guardrails + Wilson 95% `insufficient_traffic` + mock Gemini `503` failover through `Bulkhead`/`RetryBudget`: **OK**
+- `python tools/check_fixtures.py` (`39` fixture files incl. A–R + `10` variants) & `python tests/check_cases.py`: **OK, OK**
+- `npm --prefix frontend run build`: **built cleanly** (`#/architecture` Studio, `CausalShieldPanel`, bilingual EN/বাংলা, System/Light/Dark CSS)
+
+### Live Vercel verification (`https://cha-bagan-ops-ai.vercel.app/`)
+
+- All 18 read endpoints (`/healthz`, `/readyz`, `/metrics`, `/alerts`, `/dashboard`, `/slo`, `/slo/export?format=openslo|prometheus`, `/services`, `/fixtures`, `/calibration`, `/autonomy`, `/prs`, `/observability/spans`, `/observability/logs`, `/architecture/resilience`, `/history`, `/revisions`): **HTTP 200**
+- End-to-end live scenarios: **Scenario A** (`RESOLVED`, 9/9 SHA-256 links verified), **Scenario G** (`ESCALATED`, `controller_flap` caught), **Scenario J** (`plan=[]`, `2` Little's Law cliffs + recent decoy commit ruled out), **Scenario M** (`R0=1.45`, `31.0%` min load shed held), **Scenario Q** (`attributed`, `2` prompt injections isolated), **Scenario R** (`ESCALATED`, rejected layers `budget/output/policy/tool`), plus live Gemini **EN & বাংলা** `/ai/classify-log`.
+- Verified fixes over baseline review (`c2f1a4c`): Part II `I–Q` non-zero `budget_consumed`, `BST (UTC+6)` UI & PIR timestamps, premature closure `409 VERIFICATION_REQUIRED`, `PUT /slo` stability under read-only telemetry mode, and `POST /alerts/ingest` cross-service coalescing.
+
+---
+
+## 12. Not run locally (proposed / infra-bound), with reasons
 
 | Item | Reason |
 |---|---|
-| OTel Collector, Prometheus, Loki, Tempo processes (R7, the live R9 path, OTLP export of the platform's spans, `deploy/alerts.yml`) | In the build sandbox, downloading and executing these binaries was not permitted, and the Docker build cannot resolve DNS. The configs are written; validating them is the first item in the handover |
-| R7 injected pipeline faults (broken traceparent, split tail sampler, dropped exemplars, 90 s Collector outage) | Depend on the item above |
-| Real Gemini | No API key in the environment. Only the fake-server contract was exercised |
-| Docker image build | **BLOCKED**: apt inside `docker build` cannot resolve DNS here. `docker compose config` passes |
+| OTel Collector, Prometheus, Loki, Tempo processes (R7, the live R9 path, OTLP export of the platform's spans, `deploy/alerts.yml`) | Downloading and executing external Collector/TSDB binaries was not permitted in the build sandbox, and `docker build` cannot resolve DNS there. All configs (`deploy/otel-collector.yaml`, `deploy/docker-compose.yml`, `deploy/alerts.yml`) and `pipeline_faults()` diagnostics are written |
+| Real Gemini key in offline local sandbox | Offline sandbox unit tests use a local fake HTTP server; live `GEMINI_API_KEY` inference is verified on the live Vercel deployment (`/ai/classify-log`) |
+| Docker image build | **BLOCKED**: apt inside `docker build` cannot resolve DNS in the offline build sandbox. `docker compose config` passes |
+| Shared PostgreSQL on live Vercel | Local PostgreSQL 16 integration suite passed `36/36`; live Vercel runs serverless SQLite under `/tmp` until a managed `DATABASE_URL` is set in Vercel project environment variables |

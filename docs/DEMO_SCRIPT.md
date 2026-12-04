@@ -11,7 +11,8 @@
 1. Open **Settings** (`#/settings`), switch **Identity** to `admin` if resetting, and click **Reset demo database** (`POST /admin/reset`) so the queue starts clean.
 2. Confirm the sidebar health pill says **All systems ready** (`GET /readyz` -> `200`).
 3. Run one **Classify log** on the Platform page and check the `adapter` field (`gemini:gemini-3.5-flash` responds in ~1.8s when upstream Google capacity is healthy, or falls back to `rules_classifier` seamlessly). Keep **Rules** selected in **New investigation** for instant deterministic replays during a timed 3-minute demo, or pick **Auto** to showcase multi-step Gemini tool calling.
-4. Keep the `EN | বাংলা` toggle visible — toggling switches navigation, status labels, incident detail headers/tabs/lifecycle, plain-language customer impact, plan/approval buttons, platform cards, and settings (plus the new iOS **Appearance: System / Light / Dark** toggle under Settings).
+4. Keep the `EN | বাংলা` toggle visible — toggling switches navigation (`Incidents`, `Architecture`, `AI Guide`, `Platform`, `Settings`), status labels, incident detail headers/tabs/lifecycle, plain-language customer impact, plan/approval buttons, platform cards, and settings (plus **Appearance: System / Light / Dark** under Settings).
+5. You can open **Architecture** (`#/architecture`) at any time to showcase the live interactive **5-Plane Control Loop**, **Hexagonal Ports & Adapters**, and **Guardrails & Safety Shield** simulator (`6` layers + `11` guards).
 
 ---
 
@@ -25,13 +26,14 @@
 - Click **New investigation**, select `corrected/scenario-A.compact.json`, and launch replay (`POST /incidents/replay`).
 - Open the incident (`SEV-1`, `AWAITING_APPROVAL`):
   - **Overview:** Burn-rate ladder, canary rollout exclusions, and Dependency Graph highlighting `ledger-service` as `CAUSE` rather than blaming downstream `payments-api` symptoms.
+  - **Causal Twin:** 5-layer Structural Causal DAG (`recency_bias_defeated`), 15-minute Counterfactual Digital Twin, CaMeL Taint Provenance matrix, and self-verified 9-link SHA-256 Decision Proof (`/incidents/{id}/proof`).
   - **Evidence:** Correlated metric (`pending_overflow` vs `cx_overflow`), trace span IDs, and ruled-out older change events.
-  - **Agent:** Step-by-step bounded trajectory (tool calls, token budget, and guardrail checks).
+  - **Agent:** Step-by-step bounded trajectory (tool calls, token budget, and 6 guardrail checks).
 
 ### 1:15–2:00 — Guardrailed Autonomy & Human-in-the-Loop Verification
-- In **Plan**, highlight the **Safety chain** explanation (why L1 autonomy held the revert PR instead of auto-executing).
-- On the Plan tab, click **Act as approver (demo identity)** — the role switches in place and you stay on the Plan tab — then **Approve** the held plan. The step badge changes to **Executed · Approved by …**.
-- Show the **Verification & Review** tab: `cause removed` vs `symptom resolved`, then **Close** and inspect the generated Post-Incident Review (`BST, UTC+6` timestamps, Copy/Download PIR).
+- In **Plan**, highlight the **11-guard Safety chain** (why L1 autonomy and `human_recency` held the revert PR instead of auto-executing).
+- On the Plan tab, click **Act as approver (demo identity)** — the role switches in place and you stay on the Plan tab — then **Approve** the held plan (or click **Execute** to demonstrate `Idempotency-Key` duplicate suppression). The step badge changes to **Executed · Approved by …**.
+- Show the **Verification & Review** tab: `cause removed` vs `symptom resolved` + Wilson 95% confidence check (and **Test premature close (409 guard)** before verification completes), then **Close** and inspect the generated Post-Incident Review (`BST, UTC+6` timestamps, Copy/Download PIR).
 
 ### 2:00–2:40 — AI Integration & Code-Enforced Guardrails (Platform view)
 - Open **Platform** (`#/platform`), scroll to **AI Log Classifier (Gemini + Guardrail)** (`POST /ai/classify-log`).

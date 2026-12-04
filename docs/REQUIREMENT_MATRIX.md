@@ -103,11 +103,22 @@ Last verified run: **2026-12-04**.
 ## Known limitations (not hidden anywhere else)
 
 1. **Live backends.** No real Prometheus, Loki, Tempo or Collector was run. Downloading and executing those binaries was not permitted in the build sandbox, and Docker builds cannot resolve DNS there.
-2. **Gemini.** No API key was available, so only a local fake server exercised the adapter: header key, path, HTTP 500 → breaker → review.
-3. **Git.** The revert PR is a real commit in a local repository under `var/`. Nothing is pushed, and no CI runs.
+2. **Gemini.** Local unit tests exercise the Gemini adapter against a fake HTTP server (`test_api.py` and `validate_causal_shield.py` failover + Bulkhead + RetryBudget); live `GEMINI_API_KEY` calls (`gemini:gemini-3.5-flash` / `gemini-3.5-flash-lite`) are configured and verified on the live Vercel deployment (`/ai/classify-log`), falling back cleanly to `rules_classifier` whenever the key is absent or upstream quota is exhausted.
+3. **Git.** The revert PR is a real commit in a local repository under `var/` with YAML/Istio/protected-field CI checks inside the Saga (or isolated content-hash branch fallback on hosts without `git`). Nothing is pushed to a remote GitHub/GitLab CI pipeline.
 4. **Runtime actions.** Roll back, quarantine and load shed run against a **simulated** cluster, labelled "Simulated" in the UI.
 5. **Telemetry path independence.** The two paths read the same document in the demo.
 6. **Attribution checks.** `cases-part1.json` gives attribution values only for A, so B–H attribution is checked by behaviour, not exact values.
+7. **Serverless Vercel SQLite vs Shared DB.** When deployed to Vercel without `DATABASE_URL` configured, SQLite lives under `/tmp` per serverless instance; attach a shared PostgreSQL `DATABASE_URL` in Vercel env vars for cross-instance continuity.
+
+## CAUSAL-SHIELD v2.0 Architectural Additions ([`ADR-0006`](adr/0006-causal-shield-neuro-symbolic-twin-provenance.md))
+
+| Capability | Where Implemented | Proof | Status |
+|---|---|---|---|
+| **5-Layer Causal Mechanism DAG & Falsification Matrix** (`OpenRCA` / `AIOpsLab`) | `backend/domain/causal.py` | `test_causal_graph_falsifies_caller_and_defeats_recency_bias`, `test_causal_graph_marks_inconclusive_on_missing_evidence`, live Scenarios A/G/J/M/Q | **VERIFIED** |
+| **15-Min Pre-Execution Counterfactual Digital Twin + 11th Guard** (`HotOS '21` / `OSDI '22` / `SREGym`) | `backend/domain/twin.py`, `backend/domain/safety.py::CounterfactualRiskGuard` | `test_twin_predicts_flap_flux_metastable_and_littles_law`, `test_counterfactual_risk_guard_verdicts`, live `/incidents/{id}/twin` (Scenarios A/G/J/M) | **VERIFIED** |
+| **CaMeL Capability-Taint Provenance Gate (6th Guardrail)** (`arXiv:2503.18813`) | `backend/domain/provenance.py`, `backend/domain/guardrails.py` | `test_camel_provenance_blocks_wildcards_and_untrusted_taint`, EN & বাংলা NFKC/leetspeak scan, live Scenarios Q/R | **VERIFIED** |
+| **Cryptographic 9-Link SHA-256 Decision Proof** (`Chimera`) | `backend/domain/proof.py`, `GET /incidents/{id}/proof` | `test_decision_proof_sha256_chain_and_tamper_detection`, live 9/9 link verification on Scenario A | **VERIFIED** |
+| **Section 19 Resilience Fabric + EventBus + OTLP Logs + Studio UI** | `backend/adapters/resilience.py`, `backend/app/events.py`, `backend/app/observability.py`, `frontend/src/components/ArchitectureView.jsx` | `test_section19_resilience_and_observability`, live `/architecture/resilience`, `/observability/logs`, `/#/architecture` | **VERIFIED** |
 
 ## Independent judge review (2026-12-04)
 

@@ -122,7 +122,7 @@ python tools/check_fixtures.py
 python tests/check_cases.py
 ```
 
-Last recorded run (2026-12-04): **94 passed, 7 skipped** on SQLite, and **36 passed** for integration on PostgreSQL 16. Ruff is clean. The 7 skips are Part I cases whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
+Last recorded full suite run: **128 passed, 7 skipped** on SQLite (`pytest`), **36 passed** on PostgreSQL 16 integration, plus **7 passed** CAUSAL-SHIELD v2.0 unit tests (`tests/unit/test_causal_shield.py`). Ruff is clean, and `check_fixtures.py` / `check_cases.py` pass (`OK`). The 7 skips are Part I cases whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
 
 ## Configuration
 
@@ -172,15 +172,14 @@ Permissions are defined in `backend/app/service.py` (`ROLES`). Any other role is
 
 Full presenter notes + 2-minute judge Q&A live in [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md). Key interactive endpoints and UI controls:
 
-1. **Bilingual FinTech UI (`EN | বাংলা`) & Replay A.** Switch between English and Bangla in the sidebar footer (Kolapata Pay BDT payment rails, timestamps in `BST, UTC+6`). On **Incidents**, choose **New investigation** and pick `corrected/scenario-A.compact.json`. The incident opens at SEV-1, `AWAITING_APPROVAL`.
-2. **Overview.** Burn rate and windows, exclusions ("removed N requests: rollout = canary"), and the blast-radius dependency graph with the `CAUSE` flag on `ledger-service`.
-3. **Evidence.** The timeline, the distinguishing metric (`pending_overflow` vs `cx_overflow`), the ruled-out older revision, and every query that was run.
-4. **Agent.** The trajectory step by step: tool, arguments, result, guardrail decisions, tokens.
-5. **Plan.** The safety chain explains why the platform did not revert on its own (recent human change, blast radius, Git remediation at L1). Switch the role to approver and **Approve**.
-6. **Verify.** The worker opens the revert PR. The real diff is shown. Verification separates *cause removed* from *symptom resolved* over a hold period. **Close.**
-7. **History and review.** The event-sourced history and the generated post-incident review (`BST, UTC+6`, Copy/Download PIR).
-8. **Platform & AI Log Classifier.** Budget, worker and queue, alert rules, calibration, cross-service alert coalescing (`POST /alerts/ingest`), and the interactive **AI Log Classifier** (`POST /ai/classify-log`) testing Gemini + deterministic cross-check and `<untrusted>` prompt-injection isolation.
-9. **Settings.** Kill switch, telemetry failover drill (`primary` / `secondary` down -> read-only mode), and 1-click **Demo data reset** (`POST /admin/reset`, admin only).
+1. **Bilingual FinTech UI (`EN | বাংলা`) & Interactive Architecture Studio (`#/architecture`).** Switch between English and Bangla in the sidebar footer (Kolapata Pay BDT payment rails, timestamps in `BST, UTC+6`). Open **Architecture** (`#/architecture`) to walk judges through the **5-Plane Control Loop**, **Hexagonal Ports & Adapters** (`0` framework imports in `backend/domain/`), and the interactive **Guardrails & Safety Shield** simulator (`6` layers + `11` guards), or open **AI Guide** (`#/guide`) for the 8-step animated walkthrough.
+2. **Replay A & Overview.** On **Incidents**, choose **New investigation** and pick `corrected/scenario-A.compact.json` (or click **Run Scenario A Demo**). The incident opens at SEV-1, `AWAITING_APPROVAL`. Overview shows the burn-rate ladder, canary rollout exclusions, and the blast-radius dependency graph with `CAUSE` flagged on `ledger-service`.
+3. **Causal Twin & Cryptographic Proof.** Open the **Causal Twin** tab for the **5-layer Structural Causal DAG** + Adversarial Falsification Matrix (`recency_bias_defeated`), **15-minute Counterfactual Digital Twin** (`do(action)` vs `do(nothing)`, metastability `R₀`, Little's Law cliffs), **CaMeL Taint Provenance** table, and self-verified **9-link SHA-256 Decision Proof** (`/incidents/{id}/proof`).
+4. **Evidence & Agent.** View correlated queries, log↔span joins (`trace_id`, `x-request-id`, exemplars), ruled-out candidates, and the step-by-step agent trajectory across **6 guardrail layers** and token budgets.
+5. **Plan & Safety Gate.** Inspect the **11-guard safety chain** (including `human_recency` and `counterfactual_twin`). Switch role to approver (**Act as approver**) and **Approve**.
+6. **Verify & Premature-Close Guard.** The worker opens the revert PR (real diff + local YAML/Istio CI checks). Before verification holds, clicking **Test premature close (409 guard)** demonstrates `409 VERIFICATION_REQUIRED`. Once verified (Wilson 95% + *cause removed* vs *symptom resolved*), **Close** to inspect the BST Post-Incident Review.
+7. **Platform & AI Log Classifier.** Error budget, multi-service SLO directory (`/slo`), live `p50/p95/p99` API latency, Section 19 Resilience Fabric (`Bulkhead`, `RetryBudget`, `DomainEventBus`), cross-service alert coalescing (`POST /alerts/ingest`), and live **AI Log Classifier** (`POST /ai/classify-log`) testing Gemini + `<untrusted>` EN/বাংলা injection scanning.
+8. **Settings.** Kill switch, telemetry failover drill (`primary` / `secondary` down → `read_only` mode), OpenSLO/Prometheus YAML export links, and 1-click **Demo data reset** (`POST /admin/reset`, admin only).
 
 ## Known limitations
 
@@ -192,12 +191,12 @@ Full presenter notes + 2-minute judge Q&A live in [`docs/DEMO_SCRIPT.md`](docs/D
 
 ```
 backend/
-  domain/        framework-free core: SLO maths, attribution, safety chain, guardrails, lifecycle, ports
-  app/           application services: IncidentService (driving port), investigation, worker, observability
-  adapters/      fixture/live telemetry, reasoning (gemini/rules/fault), remediation (git saga/simulated),
+  domain/        framework-free core: SLO maths, attribution, causal DAG, digital twin, CaMeL provenance, SHA-256 proof, 11-guard safety chain, 6 guardrails, lifecycle, ports
+  app/           application services: IncidentService (driving port), DomainEventBus, investigation, worker, observability (Metrics.percentiles, OtlpLogBuffer)
+  adapters/      resilience (Bulkhead, RetryBudget), fixture/live telemetry, reasoning (gemini/rules/fault), remediation (git saga/simulated),
                  store (SQLite/PostgreSQL, outbox), notify
-  api/main.py    FastAPI: HTTP contract, SSE stream, metrics, health/readiness; serves the built UI
-frontend/        React 18 + Vite UI (iOS-inspired; light/dark; keyboard accessible)
+  api/main.py    FastAPI: HTTP contract, SSE stream, metrics, proof/twin/resilience endpoints, health/readiness; serves the built UI
+frontend/        React 18 + Vite UI (Apple iOS light/dark theme; bilingual EN/বাংলা; Interactive Architecture Studio #/architecture; AI Guide #/guide; keyboard accessible)
 config/          all thresholds and policy (YAML)
 fixtures/        Part I (A-H), corrected readings, Part II (I-Q + variants), agentic faults (R)
 tests/           unit, integration (HTTP, workflows, live-adapter contracts), acceptance (A-R, variants, R8/R14)

@@ -169,7 +169,11 @@ export default function ActionsPanel({ incident, refresh, toast }) {
         toast({ tone: "green", title: kind === "approve" ? "Approved" : "Rejected",
           body: kind === "approve" ? `${action.type} queued for the worker` : "the plan returns to planning" });
       } else if (kind === "execute") {
-        const r = await api(`/incidents/${id}/actions`, { method: "POST", body: { action_id: action.action_id } });
+        const r = await api(`/incidents/${id}/actions`, {
+          method: "POST",
+          headers: { "Idempotency-Key": `${id}:${action.action_id}` },
+          body: { action_id: action.action_id },
+        });
         toast({ tone: "green", title: r.status === 200 ? "Already submitted" : "Queued",
           body: r.status === 200 ? "idempotent replay: original outcome returned, nothing re-applied" : "the worker will execute it" });
       } else if (kind === "edit") {
@@ -283,6 +287,11 @@ export function VerificationPanel({ incident, refresh, toast }) {
         )}
         {incident.status === "VERIFYING" && v.ok && can("close") && (
           <div className="action-bar"><button className="btn primary" disabled={busy} onClick={close}>{tr(lang, "closeIncidentBtn")}</button></div>
+        )}
+        {incident.status !== "RESOLVED" && !(incident.status === "VERIFYING" && v.ok) && can("close") && (
+          <div className="action-bar">
+            <button type="button" className="btn sm" disabled={busy} onClick={close}>Test premature close (409 guard)</button>
+          </div>
         )}
         {incident.status === "VERIFYING" && v.ok && !can("close") && <ActAsApprover lang={lang} />}
       </Card>

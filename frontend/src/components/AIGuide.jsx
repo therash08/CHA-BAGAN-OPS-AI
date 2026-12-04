@@ -437,7 +437,7 @@ export default function AIGuide({ onGo, toast }) {
             {/* Guardrail Shield */}
             <g className={`guide-node ${step === 3 ? "hl" : ""}`}>
               <rect x="674" y="24" width="224" height="56" rx="14" />
-              <text x="786" y="47" textAnchor="middle" className="gn-t">AI + 5-Layer Guardrails</text>
+              <text x="786" y="47" textAnchor="middle" className="gn-t">AI + 6-Layer Guardrails</text>
               <text x="786" y="65" textAnchor="middle" className="gn-s">&lt;untrusted&gt; · EN &amp; বাংলা</text>
             </g>
 

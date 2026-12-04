@@ -99,9 +99,20 @@ export default function Settings({ toast, onIdentity }) {
                   </div>
                 );
               })}
+              {(slo.services || []).length > 1 && (
+                <div className="row wrap gap-s" style={{ marginTop: 10 }}>
+                  {slo.services.map((sv) => (
+                    <Pill key={sv.service} tone={sv.edge_path ? "blue" : "gray"}>
+                      {sv.service} · {sv.edge_path ? `${(sv.objective * 100).toFixed(2)}%` : "internal"}
+                    </Pill>
+                  ))}
+                </div>
+              )}
               <div className="action-bar">
                 <button className="btn primary" disabled={busy || objective === String(s.objective)}
                   onClick={() => run(() => api("/slo", { method: "PUT", body: { objective: Number(objective) } }), { title: "Objective saved", body: "incidents recomputed" })}>Save objective</button>
+                <a className="btn sm" href="/slo/export?format=openslo" target="_blank" rel="noreferrer">OpenSLO YAML</a>
+                <a className="btn sm" href="/slo/export?format=prometheus" target="_blank" rel="noreferrer">Prometheus rules</a>
               </div>
             </>
           )}

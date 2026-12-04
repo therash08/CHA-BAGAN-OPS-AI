@@ -49,9 +49,9 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
           setBusy(false);
           return;
         }
-        r = await api("/incidents/upload", { method: "POST", body: { document: doc, label: label.trim() || "upload", reasoning, async: true } });
+        r = await api("/incidents/upload", { method: "POST", body: { document: doc, label: label.trim() || "upload", reasoning } });
       } else {
-        r = await api("/incidents/replay", { method: "POST", body: { fixture: pick, reasoning, async: true } });
+        r = await api("/incidents/replay", { method: "POST", body: { fixture: pick, reasoning } });
       }
       onCreated(r.id);
       onClose();
@@ -191,7 +191,7 @@ export default function IncidentList({ onOpen, onOpenGuide, onOpenArch, health, 
           <div className={`stat-v ${health?.dependencies?.reasoning?.gemini_key_present ? "tone-text-green" : ""}`}>
             {health?.dependencies?.reasoning?.gemini_key_present ? "Gemini Flash" : "Rules"}
           </div>
-          <div className="stat-h">breaker {health?.dependencies?.reasoning?.breaker || "closed"} · 5-layer guard</div>
+          <div className="stat-h">breaker {health?.dependencies?.reasoning?.breaker || "closed"} · 6-layer CaMeL guard · 11 safety</div>
         </div>
         <div className="kpi-tile">
           <div className="stat-l">{tr(lang, "kpiIncidents")}</div>

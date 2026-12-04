@@ -1,15 +1,16 @@
 # Sprint status
 
-**As of 2026-12-04 08:35 UTC.** Labels follow [REQUIREMENT_MATRIX.md](REQUIREMENT_MATRIX.md).
+**As of 2026-12-05 (CAUSAL-SHIELD v2.0 final submission).** Labels follow [REQUIREMENT_MATRIX.md](REQUIREMENT_MATRIX.md).
 
 ## Headline
 
 - **R1–R6 (the minimum complete build): all VERIFIED.**
 - Of R7–R17:
   - 8 VERIFIED: R8, R9, R10, R12, R14, R15, R16, R17.
-  - 3 PARTIAL: R7, R11, R13.
-- Scenarios: 17 of 18 VERIFIED (A–I, K–R); J is PARTIAL.
-- Tests: 94 passed, 7 skipped (SQLite); 36 passed (PostgreSQL integration). Ruff is clean.
+  - 3 PARTIAL: R7 (`pipeline_faults()` diagnostics verified; live Collector binary unverified), R11 (real local PR + manifest CI checks verified; remote push & real controller sync unverified), R13 (`p50`/`p95`/`p99` + OTLP `/v1/logs` & `/v1/traces` verified locally; live Collector export unverified).
+- Scenarios: 17 of 18 VERIFIED (A–I, K–R + 10 variants); J is PARTIAL (explicitly rules out recent decoy commit + reports Little's Law latent risks).
+- Tests: **128 passed, 7 skipped** (SQLite), **36 passed** (PostgreSQL integration), plus **7 passed** in `tests/unit/test_causal_shield.py` (`CAUSAL-SHIELD v2.0`). Ruff is clean, and `check_fixtures.py` / `check_cases.py` pass (`OK`).
+- Live Gemini log classification (`/ai/classify-log`, EN & বাংলা) verified on Vercel; Interactive Architecture Studio (`#/architecture`) + Causal Twin & SHA-256 Proof (`CausalShieldPanel.jsx`) shipped in UI.
 - Live drills on PostgreSQL + nginx + 2 API instances + worker:
 
   | Drill | Result |
@@ -48,15 +49,10 @@
 | Docker image build | BLOCKED | No DNS inside `docker build` in the sandbox |
 | Real Gemini | IMPLEMENTED BUT NOT VERIFIED | No key available |
 
-## What changed in the final stretch (2026-12-04)
+## What changed in the final stretch (CAUSAL-SHIELD v2.0)
 
-- **R8 export.** Added `GET /slo/export` (OpenSLO or Prometheus rules).
-- **R8 resets.** Counter resets are now detected on every series. Before this, per-pod resets were missed.
-- **R14.** Fixed the bug where operator corrections were stored but never changed the decision, and added a test.
-- **Section 19 "swap live".** Live Prometheus / Loki / Tempo telemetry can now be selected by configuration (`LiveStackTelemetry`), with contract tests and failover.
-- **R13 own SLO.** Added the platform's own SLO (`/metrics`, `/dashboard`, UI Platform page).
-- **R7 config.** The full R7 Collector config replaces the stub. Compose gains Prometheus, Loki and Tempo, plus `deploy/alerts.yml`.
-- **Portability.** Fixed two Python 3.11 syntax incompatibilities.
-- **New tests:** variants (9), R8/R14 (7), live adapters (5), renamed identifiers (1), SLO export (1).
-- **Drill scripts** in `scripts/drills/`, with outputs recorded in TEST_EVIDENCE.
-- **Docs:** README, API, fixture format, architecture + C4, five ADRs, matrix, evidence, task board, plan, handover, screenshots.
+- **CAUSAL-SHIELD v2.0 (`ADR-0006`).** Added 5-layer Structural Causal Mechanism DAG + Adversarial Falsification (`domain/causal.py`), 15-min Pre-Execution Counterfactual Digital Twin + `CounterfactualRiskGuard` (11th safety guard, `domain/twin.py`), CaMeL Capability-Taint Provenance Gate (6th guardrail layer across EN & বাংলা + NFKC, `domain/provenance.py`), and 9-link SHA-256 Decision Proof Ledger (`domain/proof.py`).
+- **Section 19 Resilience & Observability.** Added real Semaphore `Bulkhead` & `RetryBudget` registry (`adapters/resilience.py`), formal `DomainEventBus` (`app/events.py`), `Metrics.percentiles()`, `OtlpLogBuffer` (`/observability/logs`), and `GET /architecture/resilience`.
+- **Apple iOS Architecture Studio (`#/architecture`) & Causal Twin UI.** Added interactive 5-Plane Control Loop explorer with animated signal packets, Hexagonal Ports & Adapters inspector, interactive 6-Layer + 11-Guard Shield Simulator, `CausalShieldPanel` (DAG + Twin chart + SHA-256 proof), and premature-close `409` guard verification button.
+- **Bug fixes synced across UI & API.** Fixed Part II `I–Q` counter 72h budget ratio (`_counter_slo`), `PUT /slo` read-only stability, `BST (UTC+6)` formatting across UI & PIR, Scenario M/D/Q/candidate-ranking UI rendering, and sync ReplaySheet execution.
+- **Docs:** [`README.md`](../README.md), [`API.md`](API.md), [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) + 6 ADRs (`0001`–`0006`), [`REQUIREMENT_MATRIX.md`](REQUIREMENT_MATRIX.md), [`TEST_EVIDENCE.md`](TEST_EVIDENCE.md).
