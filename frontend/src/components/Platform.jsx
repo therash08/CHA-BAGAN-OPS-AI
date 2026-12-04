@@ -213,7 +213,7 @@ export default function Platform({ toast }) {
 
       {resilience && (
         <div style={{ marginTop: 16 }}>
-          <Card title={tr(lang, "resilienceTitle")} subtitle="Bounded concurrency compartments, sliding retry budgets, EventBus subscribers, 6 guardrails, 10 active safety guards (+ budget)" action={<Label kind="Real" />}>
+          <Card title={tr(lang, "resilienceTitle")} subtitle="Bounded concurrency compartments, sliding retry budgets, EventBus subscribers, 6 guardrails, 11 safety guards" action={<Label kind="Real" />}>
             <div className="resilience-grid">
               {Object.values(resilience.bulkheads || {}).map((bh) => (
                 <div key={bh.name} className="kpi-tile">

@@ -197,7 +197,7 @@ export default function IncidentList({ onOpen, onOpenGuide, onOpenArch, health, 
           <div className={`stat-v ${health?.dependencies?.reasoning?.gemini_key_present ? "tone-text-green" : ""}`}>
             {health?.dependencies?.reasoning?.gemini_key_present ? "Gemini Flash" : "Rules"}
           </div>
-          <div className="stat-h">breaker {health?.dependencies?.reasoning?.breaker || "closed"} · 6-layer CaMeL guard · 10 active safety guards</div>
+          <div className="stat-h">breaker {health?.dependencies?.reasoning?.breaker || "closed"} · 6-layer CaMeL guard · 11 safety guards</div>
         </div>
         <div className="kpi-tile">
           <div className="stat-l">{tr(lang, "kpiIncidents")}</div>

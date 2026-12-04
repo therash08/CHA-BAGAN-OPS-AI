@@ -13,7 +13,7 @@
 | **Domain Core Purity** | **0** framework / DB / HTTP / LLM SDK imports | Static AST test on `backend/domain/` |
 | **Control Loop** | **5 Planes** (Observe → Falsify → Twin → Shield → Proof) | 8-stage `IncidentService` pipeline |
 | **Hard Security Boundary** | **6 Guardrail Layers** + CaMeL Taint Lattice (EN & বাংলা) | `guardrails.py` + `provenance.py` outside model |
-| **Code Safety Chain** | **10 active guards** in `config/safety.yaml` (+ `budget` = 11 guard classes) incl. `counterfactual_twin` | `safety.py::run_chain` before dispatch |
+| **Code Safety Chain** | **11 Safety Guards** in `config/safety.yaml` incl. `counterfactual_twin` | `safety.py::run_chain` before dispatch |
 | **Audit & Verification** | **9-Link SHA-256 Proof** + **Wilson 95%** traffic bound | `/incidents/{id}/proof` · 1-byte tamper test |
 
 ---
@@ -76,7 +76,7 @@ flowchart TB
 
   subgraph P4["Plane 4 · CaMeL Taint Isolation & Safety Chain"]
     GR["6 Guardrail Layers (Code Outside LLM)<br/>Input(NFKC/BN) · Output · Tool · Policy · Budget · Provenance"]:::p4
-    SAF["Safety Chain (10 active + budget = 11 classes)<br/>human_recency ... counterfactual_twin ... approval"]:::p4
+    SAF["11-Guard Safety Chain<br/>human_recency ... counterfactual_twin ... approval"]:::p4
     GR --> SAF
   end
 
@@ -178,7 +178,7 @@ flowchart LR
     TWN["twin.py<br/>15m counterfactual + R0 + Little's Law"]:::dom
     PRV["provenance.py<br/>CaMeL taint lattice gate"]:::dom
     PRF["proof.py<br/>9-link SHA-256 ledger"]:::dom
-    SAF["safety.py<br/>Safety Chain (11 classes / 10 active)"]:::dom
+    SAF["safety.py<br/>11-Guard Safety Chain"]:::dom
     GR["guardrails.py<br/>5+1 layers outside model"]:::dom
     AG["agent.py<br/>bounded loop"]:::dom
     LC["lifecycle.py<br/>State machine + Event Sourcing"]:::dom
@@ -304,8 +304,8 @@ Guardrails live strictly in Python code outside any model ([`guardrails.py`](../
 | **5. Budget** | Enforces `max_agent_steps`, `max_tool_calls`, `max_tokens`, `max_wall_clock_seconds`, `max_identical_plans`, `max_consecutive_rejections`. |
 | **6. Provenance (CaMeL)** | Rejects wildcard/mass targets and blocks any write parameter traceable only to `UNTRUSTED_TELEMETRY_TEXT` rather than `VERIFIED_STRUCTURED` change history. |
 
-**Safety Chain of Responsibility (`config/safety.yaml`, 10 active in chain + `budget` guard class = 11 total):**  
-Active chain: `human_recency` → `emergency` → `target_value` → `self_heal` → `sync_window` → **`counterfactual_twin`** → `idempotency` → `blast_radius` → `autonomy` → `approval` (with `budget` evaluated in `BudgetGuard` / `run_chain`).
+**11-Guard Chain of Responsibility (`config/safety.yaml`):**  
+`human_recency` → `emergency` → `target_value` → `self_heal` → `sync_window` → **`counterfactual_twin`** → `idempotency` → `blast_radius` → `autonomy` → `budget` → `approval`.
 
 ---
 
@@ -315,7 +315,7 @@ Active chain: `human_recency` → `emergency` → `target_value` → `self_heal`
 |---|---|---|---|
 | **Pipes and Filters** | Eight-stage chain | `app/service.py::_pipeline`, `stage_completed` events | **Verified** |
 | **Strategy + Specification** | Exclusions, budgeting, ladder, autonomy | `domain/slo.py`, `domain/slo72.py`, `config/*.yaml` | **Verified** |
-| **Chain of Responsibility** | Safety gate (10 active + `budget` = 11 classes) | `domain/safety.py::run_chain` | **Verified** |
+| **Chain of Responsibility** | Safety gate (11 guards) | `domain/safety.py::run_chain` | **Verified** |
 | **State** | Section 9 lifecycle | `domain/lifecycle.py` | **Verified** |
 | **Command + Saga** | Idempotent actions & Git PR revert | `adapters/remediation/gitpr.py` (real `git` + isolated simulated fallback) | **Verified** |
 | **Transactional Outbox** | Action dispatch & lease claim | `adapters/store/sql.py::append(..., outbox=...)` | **Verified** |

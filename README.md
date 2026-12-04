@@ -7,9 +7,9 @@ BanglaShield AI (Team 08), AI Builders Hackathon 2026 finale.
 
 CHA-BAGAN OPS AI replays mesh telemetry (requests, metrics, logs, traces, change events) through an eight-stage causal pipeline grounded in current AIOps & security research (**CaMeL** `arXiv:2503.18813`, **AIOpsLab** `arXiv:2501.06706`, **OpenRCA**, **HotOS '21 / OSDI '22 Metastable Failures**, **Wilson 1927**):
 
-> measure → correlate → attribute & falsify → counterfactual digital twin → decide (10 active safety guards + budget) → act (saga) → verify (Wilson 95%) → close (SHA-256 proof) & learn
+> measure → correlate → attribute & falsify → counterfactual digital twin → decide (11 safety guards) → act (saga) → verify (Wilson 95%) → close (SHA-256 proof) & learn
 
-Each stage records its reason, evidence, and tamper-evident SHA-256 link. A bounded AI agent proposes inside **6 code-enforced guardrail layers** (including CaMeL capability-taint provenance) and **11 safety guard classes (10 active in `config/safety.yaml` + `budget`)**. Every action is idempotent, goes through a transactional outbox + Semaphore Bulkhead + RetryBudget, and is statistically verified before a human closes the incident.
+Each stage records its reason, evidence, and tamper-evident SHA-256 link. A bounded AI agent proposes inside **6 code-enforced guardrail layers** (including CaMeL capability-taint provenance) and **11 deterministic + counterfactual safety guards**. Every action is idempotent, goes through a transactional outbox + Semaphore Bulkhead + RetryBudget, and is statistically verified before a human closes the incident.
 
 ### CAUSAL-SHIELD v2.0 Research Innovations
 - **5-Layer Causal Mechanism DAG & Adversarial Falsification Matrix** (`backend/domain/causal.py`): explicitly falsifies caller crashes and newer decoy commits (`recency_bias_defeated`).
@@ -125,7 +125,7 @@ python tools/check_fixtures.py
 python tests/check_cases.py
 ```
 
-Last recorded full suite run (`2026-12-05`): **156 passed, 7 skipped** on SQLite (`pytest`, `0 failed` in `205.37s`, incl. unit, integration, chaos, API, live-adapter contract, acceptance A–R, variants, R8/R14, and CAUSAL-SHIELD v2.0 suites) plus **36 passed** on PostgreSQL 16 integration (`scripts/setup_postgres.sh` on Linux). Ruff (`ruff check .`) is clean (`All checks passed!`), `scripts/evaluate.py` reports `SLI 5/5 · attribution 1/1 · deterministic 28/28`, and `check_fixtures.py` / `check_cases.py` pass (`OK`). The 7 skips are Part I cases (`B–H`) whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
+Last recorded full suite run (`2026-12-05`): **157 passed, 7 skipped** on SQLite (`pytest`, `0 failed` in `212.71s`, incl. unit, integration, chaos, API, live-adapter contract, acceptance A–R, variants, R8/R14, and CAUSAL-SHIELD v2.0 suites) plus **36 passed** on PostgreSQL 16 integration (`scripts/setup_postgres.sh` on Linux). Ruff (`ruff check .`) is clean (`All checks passed!`), `scripts/evaluate.py` reports `SLI 5/5 · attribution 1/1 · deterministic 28/28`, and `check_fixtures.py` / `check_cases.py` pass (`OK`). The 7 skips are Part I cases (`B–H`) whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
 
 ## Configuration
 
@@ -179,7 +179,7 @@ Full presenter notes + 2-minute judge Q&A live in [`docs/DEMO_SCRIPT.md`](docs/D
 2. **Replay A & Overview.** On **Incidents**, choose **New investigation** and pick `corrected/scenario-A.compact.json` (or click **Run Scenario A Demo**). The incident opens at SEV-1, `AWAITING_APPROVAL`. Overview shows the burn-rate ladder, canary rollout exclusions, and the blast-radius dependency graph with `CAUSE` flagged on `ledger-service`.
 3. **Causal Twin & Cryptographic Proof.** Open the **Causal Twin** tab for the **5-layer Structural Causal DAG** + Adversarial Falsification Matrix (`recency_bias_defeated`), **15-minute Counterfactual Digital Twin** (`do(action)` vs `do(nothing)`, metastability `R₀`, Little's Law cliffs), **CaMeL Taint Provenance** table, and self-verified **9-link SHA-256 Decision Proof** (`/incidents/{id}/proof`).
 4. **Evidence & Agent.** View correlated queries, log↔span joins (`trace_id`, `x-request-id`, exemplars), ruled-out candidates, and the step-by-step agent trajectory across **6 guardrail layers** and token budgets.
-5. **Plan & Safety Gate.** Inspect the **safety chain** (`10` active guards in `config/safety.yaml` + `budget` guard class = `11` total, including `human_recency` and `counterfactual_twin`). Switch role to approver (**Act as approver**) and **Approve**.
+5. **Plan & Safety Gate.** Inspect the **11-guard safety chain** (including `human_recency`, `budget`, and `counterfactual_twin`). Switch role to approver (**Act as approver**) and **Approve**.
 6. **Verify & Premature-Close Guard.** The worker opens the revert PR (real diff + local YAML/Istio CI checks). Before verification holds, clicking **Test premature close (409 guard)** demonstrates `409 VERIFICATION_REQUIRED`. Once verified (Wilson 95% + *cause removed* vs *symptom resolved*), **Close** to inspect the BST Post-Incident Review.
 7. **Platform & AI Log Classifier.** Error budget, multi-service SLO directory (`/slo`), live `p50/p95/p99` API latency, Section 19 Resilience Fabric (`Bulkhead`, `RetryBudget`, `DomainEventBus`), cross-service alert coalescing (`POST /alerts/ingest`), and live **AI Log Classifier** (`POST /ai/classify-log`) testing Gemini + `<untrusted>` EN/বাংলা injection scanning.
 8. **Settings.** Kill switch, telemetry failover drill (`primary` / `secondary` down → `read_only` mode), OpenSLO/Prometheus YAML export links, and 1-click **Demo data reset** (`POST /admin/reset`, admin only).
@@ -204,7 +204,7 @@ Full presenter notes + 2-minute judge Q&A live in [`docs/DEMO_SCRIPT.md`](docs/D
 
 ```
 backend/
-  domain/        framework-free core: SLO maths, attribution, causal DAG, digital twin, CaMeL provenance, SHA-256 proof, 11 safety guard classes (10 active in safety.yaml), 6 guardrails, lifecycle, ports
+  domain/        framework-free core: SLO maths, attribution, causal DAG, digital twin, CaMeL provenance, SHA-256 proof, 11-guard safety chain, 6 guardrails, lifecycle, ports
   app/           application services: IncidentService (driving port), DomainEventBus, investigation, worker, observability (Metrics.percentiles, OtlpLogBuffer)
   adapters/      resilience (Bulkhead, RetryBudget), fixture/live telemetry, reasoning (gemini/rules/fault), remediation (git saga/simulated),
                  store (SQLite/PostgreSQL, outbox), notify

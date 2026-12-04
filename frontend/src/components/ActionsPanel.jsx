@@ -235,6 +235,16 @@ export function VerificationPanel({ incident, refresh, toast }) {
             <div key={i} className={l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : ""}>{l || " "}</div>
           ))}</div>
           <div className="row wrap gap-s">{(pr.saga || []).map((s) => <Pill key={s.step} tone={s.status === "done" ? "green" : "red"}>{s.step}</Pill>)}</div>
+          {pr.sync_state && (
+            <div className="row wrap gap-s" style={{ marginTop: "0.45rem" }}>
+              <Pill tone={pr.sync_state.controller_synced ? "green" : "orange"}>
+                {pr.sync_state.controller_synced ? "Controller synced" : "Awaiting human merge & controller sync"}
+              </Pill>
+              {pr.remote_url && (
+                <a className="btn plain sm" href={pr.remote_url} target="_blank" rel="noreferrer">Open GitHub PR #{pr.remote_number}</a>
+              )}
+            </div>
+          )}
           {pr.ci && (
             <div className="row wrap gap-s" style={{ marginTop: "0.5rem" }}>
               <Pill tone={pr.ci.passed ? "green" : "red"}>CI: {pr.ci.passed ? "passed" : "failed"}</Pill>

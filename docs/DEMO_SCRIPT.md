@@ -12,7 +12,7 @@
 2. Confirm the sidebar health pill says **All systems ready** (`GET /readyz` -> `200`).
 3. Run one **Classify log** on the Platform page and check the `adapter` field (`gemini:gemini-3.5-flash` responds in ~1.8s when upstream Google capacity is healthy, or falls back to `rules_classifier` seamlessly). Keep **Rules** selected in **New investigation** for instant deterministic replays during a timed 3-minute demo, or pick **Auto** to showcase multi-step Gemini tool calling.
 4. Keep the `EN | বাংলা` toggle visible — toggling switches navigation (`Incidents`, `Architecture`, `AI Guide`, `Platform`, `Settings`), status labels, incident detail headers/tabs/lifecycle, plain-language customer impact, plan/approval buttons, platform cards, and settings (plus **Appearance: System / Light / Dark** under Settings).
-5. You can open **Architecture** (`#/architecture`) at any time to showcase the live interactive **5-Plane Control Loop**, **Hexagonal Ports & Adapters**, and **Guardrails & Safety Shield** simulator (`6` layers + `10` active chain guards, plus `budget` guard class = `11` total).
+5. You can open **Architecture** (`#/architecture`) at any time to showcase the live interactive **5-Plane Control Loop**, **Hexagonal Ports & Adapters**, and **Guardrails & Safety Shield** simulator (`6` layers + `11` safety guards).
 
 ---
 
@@ -31,7 +31,7 @@
   - **Agent:** Step-by-step bounded trajectory (tool calls, token budget, and 6 guardrail checks).
 
 ### 1:15–2:00 — Guardrailed Autonomy & Human-in-the-Loop Verification
-- In **Plan**, highlight the **Safety chain** (`10` active guards in `config/safety.yaml` + `budget` guard class = `11` total, explaining why L1 autonomy and `human_recency` held the revert PR instead of auto-executing).
+- In **Plan**, highlight the **11-guard Safety chain** (`config/safety.yaml`, explaining why L1 autonomy and `human_recency` held the revert PR instead of auto-executing).
 - On the Plan tab, click **Act as approver (demo identity)** — the role switches in place and you stay on the Plan tab — then **Approve** the held plan (or click **Execute** to demonstrate `Idempotency-Key` duplicate suppression). The step badge changes to **Executed · Approved by …**.
 - Show the **Verification & Review** tab: `cause removed` vs `symptom resolved` + Wilson 95% confidence check (and **Test premature close (409 guard)** before verification completes), then **Close** and inspect the generated Post-Incident Review (`BST, UTC+6` timestamps, Copy/Download PIR).
 

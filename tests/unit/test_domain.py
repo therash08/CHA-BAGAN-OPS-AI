@@ -413,3 +413,15 @@ def test_w11_unknown_service_object_routes_to_needs_review():
     assert "ledgr-svc-unknown" in (res.get("question") or "")
 
 
+def test_safety_yaml_chain_matches_domain_guards():
+    import yaml
+
+    from backend.domain.safety import GUARDS
+
+    safety_cfg = yaml.safe_load((ROOT / "config" / "safety.yaml").read_text(encoding="utf-8"))
+    chain = safety_cfg.get("chain") or []
+    assert len(chain) == 11
+    assert set(chain) == set(GUARDS.keys())
+
+
+

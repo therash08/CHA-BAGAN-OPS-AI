@@ -53,7 +53,7 @@ Two infrastructure errors fall outside that order:
 | GET | `/dashboard` | One projection for the UI's Platform page |
 | GET | `/observability/spans?trace_id=` | The platform's own spans (ring buffer). They are also exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
 | GET | `/observability/logs?limit=` | Structured OTel logs emitted via DomainEventBus; also exported to OTLP `/v1/logs` when configured |
-| GET | `/architecture/resilience` | Live snapshot of Section 19 Bulkheads, RetryBudgets, DomainEventBus subscribers, CircuitBreakers, 6 guardrail layers, and 11 safety guard classes (10 active in `config/safety.yaml` + `budget`) |
+| GET | `/architecture/resilience` | Live snapshot of Section 19 Bulkheads, RetryBudgets, DomainEventBus subscribers, CircuitBreakers, 6 guardrail layers, and 11 safety guards (`active_safety_guards` + `safety_guards`) |
 | GET | `/budget` | Error budget consumed and remaining |
 | GET | `/calibration` | R14: attribution precision, correct-abstention rate, evidence-path validity, corrections |
 | GET | `/notifications` | Notifications dispatched through the outbox |
