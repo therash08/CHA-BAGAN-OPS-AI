@@ -367,7 +367,8 @@ class IncidentService:
                     a["question"] = (f"The model attributed {model_cause}; the rules cross-check attributed {a['cause'].get('change_event')}. "
                                      "Which is right?")
             if run.status == "needs_review":
-                a["status"] = "needs_review"
+                if not isinstance(reasoning, RulesReasoning) or a["status"] != "declined":
+                    a["status"] = "needs_review"
                 a["question"] = run.question or a.get("question") or "Operator input requested by the agent."
             cur = self.load(inc_id)
             evs = [self._ev(cur, "injection_flagged", "guardrails", "system", f, note=f"suspected instruction in {f['source']} "

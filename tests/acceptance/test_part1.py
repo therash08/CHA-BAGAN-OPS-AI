@@ -117,3 +117,11 @@ def test_H_no_infinite_retry_and_history_readable(shared, cases_part1):
     assert inc["escalation"]["reason"]
     assert inc["remediation_attempts"] <= shared.cfg["agent"]["budgets"].get("max_remediation_attempts", 2)
     assert len(shared.service.get(inc["id"])["history"]) > 3
+
+
+def test_C_rate_limited_stays_attributed(shared, cases_part1):
+    inc = replay(shared, case(cases_part1, "C"))
+    assert inc["attribution"]["status"] == "attributed"
+    assert inc["attribution"]["mechanism"] == "rate_limited"
+    assert inc["attribution"]["cause"]["target"] == "EnvoyFilter/gateway-local-ratelimit"
+    assert inc["status"] == "AWAITING_APPROVAL"

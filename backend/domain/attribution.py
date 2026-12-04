@@ -514,7 +514,9 @@ def attribute(ev: EvidenceSet, mech_cfg: dict, safety_cfg: dict, decision_time, 
         missing.append("attribution needs at least one metric series and one trace span; missing: " + ", ".join(need))
         status = "declined"
         result["question"] = result["question"] or "Can you supply a trace or metric for the failing path?"
-    if status == "attributed" and chosen and cause_kind in ("config_change", "platform_action"):
+    if status == "attributed" and chosen and cause_kind in ("config_change", "platform_action") and chosen.object_kind in (
+        "DestinationRule", "VirtualService", "Service", "Deployment", "ServiceEntry"
+    ):
         known_raw = [s.get("id") or s.get("name") for s in (ev.context.get("services") or []) if isinstance(s, dict) and (s.get("id") or s.get("name"))]
         if known_raw:
             known_norm = {normalise_service(x) for x in known_raw}

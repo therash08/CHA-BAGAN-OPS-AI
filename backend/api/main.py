@@ -534,6 +534,7 @@ def architecture_resilience():
         "circuit_breakers": {"gemini": breaker_state},
         "guardrail_layers": ["input", "output", "tool", "policy", "budget", "provenance"],
         "safety_guards": sorted(GUARDS.keys()),
+        "active_safety_guards": get_container().service.cfg()["safety"].get("chain", []),
         "instance": get_container().instance,
     }
 

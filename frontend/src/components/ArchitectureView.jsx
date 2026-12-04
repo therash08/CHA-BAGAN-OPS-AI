@@ -121,14 +121,14 @@ const PLANES = [
     x: 580,
     fixture: "advanced/scenario-Q.json",
     en: {
-      title: "Plane 4 · CaMeL Taint + 11 Safety Guards",
+      title: "Plane 4 · CaMeL Taint + 10 Active Safety Guards",
       short: "4. CaMeL + Guards",
       sub: "6 Guardrail Layers",
-      sub2: "11-Guard Safety Chain",
+      sub2: "Safety Chain (10 active + budget)",
       badge: "Hard Security Boundary",
       paper: "CaMeL: Defeating Prompt Injections by Design (Google DeepMind / ETH, arXiv:2503.18813)",
       mistake: "Regex-only filters fail against obfuscated multilingual prompt injections when untrusted logs steer tool arguments.",
-      innovation: "Separates TRUSTED_CONFIG and VERIFIED_STRUCTURED from UNTRUSTED_TELEMETRY_TEXT via NFKC + Bangla/leetspeak normalization + 11 code-enforced safety guards.",
+      innovation: "Separates TRUSTED_CONFIG and VERIFIED_STRUCTURED from UNTRUSTED_TELEMETRY_TEXT via NFKC + Bangla/leetspeak normalization + 10 active safety guards (+ budget class = 11).",
       formulaLabel: "Capability-Taint Isolation Invariant",
       formula: "UntrustedTelemetry ↛ WriteTarget   ∧   SafetyDecision = Guard_11 ∘ … ∘ Guard_1 (Outside LLM)",
       modules: ["backend/domain/provenance.py", "backend/domain/guardrails.py", "backend/domain/safety.py"],
@@ -136,14 +136,14 @@ const PLANES = [
       cta: "Run Scenario Q (Taint Gate)",
     },
     bn: {
-      title: "প্লেন ৪ · CaMeL টেইন্ট + ১১ সেফটি গার্ড",
+      title: "প্লেন ৪ · CaMeL টেইন্ট + ১০টি সক্রিয় সেফটি গার্ড",
       short: "৪. CaMeL + গার্ড",
       sub: "৬-স্তরের গার্ডরেইল",
-      sub2: "১১টি সেফটি চেইন গার্ড",
+      sub2: "সেফটি চেইন (১০ সক্রিয় + বাজেট)",
       badge: "হার্ড সিকিউরিটি বাউন্ডারি",
       paper: "CaMeL (Google DeepMind / ETH Zurich, arXiv:2503.18813, 2025)",
       mistake: "সাধারণ রেগেক্স ফিল্টার বাংলা, ইউনিকোড বা ঘুরিয়ে লেখা প্রম্পট ইনজেকশন আটকাতে পারে না।",
-      innovation: "টেলিমেট্রি টেক্সটকে সম্পূর্ণ বিচ্ছিন্ন রাখে, NFKC ও বাংলা প্যাটার্ন স্ক্যান করে এবং LLM-এর বাইরে ১১টি কোড গার্ড বাধ্যতামূলক করে।",
+      innovation: "টেলিমেট্রি টেক্সটকে সম্পূর্ণ বিচ্ছিন্ন রাখে, NFKC ও বাংলা প্যাটার্ন স্ক্যান করে এবং LLM-এর বাইরে ১০টি সক্রিয় (+ বাজেট = ১১ ক্লাস) কোড গার্ড বাধ্যতামূলক করে।",
       formulaLabel: "টেইন্ট আইসোলেশন ও সেফটি ইনভ্যারিয়েন্ট",
       formula: "UntrustedTelemetry ↛ WriteTarget   ∧   SafetyDecision = Guard_11 ∘ … ∘ Guard_1 (Outside LLM)",
       modules: ["backend/domain/provenance.py", "backend/domain/guardrails.py", "backend/domain/safety.py"],
@@ -202,7 +202,7 @@ const HEX_ITEMS = {
       "frontend/src — React 18 Apple iOS Web UI (#/incidents, #/architecture, #/guide)",
       "backend/api/main.py — FastAPI REST + SSE + RBAC (viewer/responder/approver/admin)",
       "backend/app/service.py — IncidentService orchestrator + Pipes & Filters",
-      "backend/app/worker.py — Outbox lease claimer + pre-dispatch 11-guard re-check",
+      "backend/app/worker.py — Outbox lease claimer + pre-dispatch 10-guard safety re-check",
       "backend/app/events.py — DomainEventBus (Metrics, OtlpLogBuffer /v1/logs, Notifier)",
     ],
   },
@@ -217,7 +217,7 @@ const HEX_ITEMS = {
       "slo.py / slo72.py — User-visible gateway SLI, exclusions, 4-tier burn ladder, 72h budget",
       "causal.py / attribution.py / evidence.py — 5-layer Causal DAG, falsification matrix, 503 UO vs 5xx",
       "twin.py — 15m Counterfactual Digital Twin, Argo/Flux loops, R₀ metastability, Little's Law cliffs",
-      "provenance.py / guardrails.py / safety.py — CaMeL taint lattice, 6 guardrail layers, 11-guard chain",
+      "provenance.py / guardrails.py / safety.py — CaMeL taint lattice, 6 guardrail layers, 10 active guards (+ budget = 11 classes)",
       "proof.py / verification.py / lifecycle.py / learning.py — SHA-256 ledger, Wilson 95%, state machine",
       "ports.py — MetricsQuery, LogQuery, TraceQuery, ChangeEventSource, Remediation, Reasoning, AuditStore",
     ],
@@ -800,7 +800,7 @@ export default function ArchitectureView({ onGo, toast, health }) {
               </div>
 
               <div>
-                <h4 style={{ marginBottom: 8 }}>{lang === "bn" ? "১১টি সেফটি চেইন গার্ড" : "11-Guard Chain of Responsibility"}</h4>
+                <h4 style={{ marginBottom: 8 }}>{lang === "bn" ? "সক্রিয় সেফটি চেইন গার্ড (১০ সক্রিয় + বাজেট)" : "Safety Chain of Responsibility (10 active + budget)"}</h4>
                 <div className="shield-list">
                   {probe.guards.map((g) => (
                     <div key={g.name} className="shield-row">

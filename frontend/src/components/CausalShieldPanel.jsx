@@ -285,6 +285,11 @@ export default function CausalShieldPanel({ incident, toast }) {
           <Stat label="Baseline 15m Burn" value={twin.baseline ? `${twin.baseline.budget_consumed_15m_pct}%` : "—"} hint="of 30d budget if ignored" />
         </div>
         {meta.statement && <p className="small" style={{ marginBottom: 10 }}>{meta.statement}</p>}
+        {(twin.assumptions_used || []).length > 0 && (
+          <p className="small muted" style={{ marginBottom: 10 }}>
+            <strong>Heuristic assumptions:</strong> {twin.assumptions_used.join(" · ")}
+          </p>
+        )}
         <TwinChart twin={twin} focusId={focusId} />
         <div className="row wrap gap-s" style={{ marginBottom: 12 }}>
           <Pill tone="red">Do Nothing (dashed)</Pill>
@@ -330,7 +335,10 @@ export default function CausalShieldPanel({ incident, toast }) {
             <strong>Little&apos;s Law Capacity Cliff Predictor (L = λ × W)</strong>
             {cliffs.map((c) => (
               <div key={c.change_id + c.field} className="small">
-                <span className="mono">{c.change_id}</span>: {c.statement}
+                <span className="mono">{c.change_id}</span>: {c.statement}{" "}
+                {c.breaches_at_observed_peak && (
+                  <Pill tone="red">Breaches observed peak ({c.observed_peak_rps} rps)</Pill>
+                )}
               </div>
             ))}
           </div>
@@ -382,6 +390,12 @@ export default function CausalShieldPanel({ incident, toast }) {
                 <span className="small muted">SHA-256 Head</span>
                 <code className="mono small">{proof.chain_head}</code>
               </div>
+              {proof.event_chain && (
+                <p className={`small ${proof.event_chain.valid ? "tone-text-green" : "tone-text-red"}`} style={{ margin: "6px 0" }}>
+                  DB event chain: {proof.event_chain.checked_events || 0} persisted events{" "}
+                  {proof.event_chain.valid ? "verified ✓" : `tamper detected at seq ${proof.event_chain.tampered_seq ?? "?"}`}
+                </p>
+              )}
               <ol className="proof-chain">
                 {(proof.links || []).map((l) => (
                   <li key={l.stage} className={l.populated ? "on" : ""}>

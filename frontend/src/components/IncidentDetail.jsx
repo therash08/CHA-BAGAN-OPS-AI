@@ -166,6 +166,17 @@ function Attribution({ incident, refresh, toast, onOpenCausal, onJumpEvidence })
       {(a.missing_evidence || []).length > 0 && (
         <div className="note warn"><strong>Missing evidence</strong>{a.missing_evidence.map((m, i) => <div key={i} className="small">{typeof m === "string" ? m : m.what || JSON.stringify(m)}</div>)}</div>
       )}
+      {a.ai_reading && (
+        <div className="note">
+          <strong>AI reading vs deterministic cross-check</strong>
+          <div className="small">
+            Model proposed <span className="mono">{a.ai_reading.status}</span>
+            {a.ai_reading.cause?.change_event ? <> (<span className="mono">{a.ai_reading.cause.change_event}</span>)</> : null}
+            {" · "}Rules cross-check: <span className="mono">{a.rules_check?.status}</span>
+            {a.rules_check?.cause?.change_event ? <> (<span className="mono">{a.rules_check.cause.change_event}</span>)</> : null}
+          </div>
+        </div>
+      )}
       {a.question && <div className="note"><strong>Question for the operator</strong><div>{typeof a.question === "string" ? a.question : a.question.text || JSON.stringify(a.question)}</div></div>}
       {(incident.injections || []).length > 0 && (
         <div className="note bad"><strong>{incident.injections.length} instruction-like text(s) found in telemetry and ignored</strong>
