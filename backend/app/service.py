@@ -972,6 +972,8 @@ class IncidentService:
                                # (not a patch) is the only way to keep it consistent (judge finding P0-1)
         for row in self.store.list_incidents():
             inc = self.load(row["id"])
+            if not (inc.source or {}).get("observation_id"):
+                continue
             bundle = self._bundle(inc)
             win = (inc.source or {}).get("window") or {}
             svc = inc.service
