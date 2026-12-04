@@ -47,6 +47,11 @@ mechanisms:
     direct_signal: envoy_cluster_outlier_detection_ejections_active
     fields: [trafficPolicy.outlierDetection.]
     direct_fields: [trafficPolicy.outlierDetection.]
+  deadline_exceeded:
+    explain: "route request timeout expired waiting for upstream response (504 UT)"
+    direct_signal: istio_requests_total
+    fields: ["http[0].timeout", timeout]
+    direct_fields: ["http[0].timeout", timeout]
   rate_limited:
     explain: "the mesh's local rate limiter shed requests (429 RL); not an application failure"
     direct_signal: envoy_http_local_rate_limited

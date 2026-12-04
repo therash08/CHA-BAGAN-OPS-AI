@@ -8,6 +8,7 @@ and never recorded twice. UNIQUE(stream, seq) gives optimistic concurrency betwe
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import os
 import sqlite3
@@ -171,7 +172,8 @@ class SqlStore:
 
     # ------------------------------------------------------------------ events
     def append(self, stream: str, expected_version: int, events: list, outbox: list = (), projection: Optional[dict] = None,
-               idempotency: Optional[dict] = None, idempotency_update: Optional[dict] = None) -> list:
+               idempotency: Optional[dict] = None, idempotency_update: Optional[dict] = None,
+               kv_updates: Optional[dict] = None) -> list:
         stored = []
         try:
             with self.tx() as cur:
@@ -196,14 +198,27 @@ class SqlStore:
                         if "unique" in str(e).lower() or "duplicate" in str(e).lower() or "constraint" in str(e).lower():
                             raise DuplicateKey(idempotency["key"]) from e
                         raise
+                self._exec(cur, "SELECT data FROM events WHERE stream = ? ORDER BY seq DESC LIMIT 1", (stream,))
+                last_row = cur.fetchone()
+                prev_hash = (json.loads(last_row[0]).get("_hash") if last_row else None) or ("0" * 64)
                 for i, ev in enumerate(events, start=1):
                     seq = current + i
                     ts = ev.get("ts") or _ts()
+                    ev_data = {k: v for k, v in (ev.get("data") or {}).items() if k not in ("_prev_hash", "_hash", "_content_hash")}
+                    content_canon = json.dumps(ev_data, sort_keys=True, separators=(",", ":"), default=str)
+                    content_hash = hashlib.sha256(content_canon.encode("utf-8")).hexdigest()
+                    ev_hash = hashlib.sha256(
+                        f"{prev_hash}|{seq}|{ev['type']}|{ts}|{ev.get('actor')}|{ev.get('role')}|{content_hash}".encode("utf-8")
+                    ).hexdigest()
+                    ev_data["_content_hash"] = content_hash
+                    ev_data["_prev_hash"] = prev_hash
+                    ev_data["_hash"] = ev_hash
+                    prev_hash = ev_hash
                     self._exec(cur, "INSERT INTO events (stream, seq, type, ts, actor, role, from_status, to_status, note, data) "
                                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                (stream, seq, ev["type"], ts, ev.get("actor"), ev.get("role"), ev.get("from_status"),
-                                ev.get("to_status"), ev.get("note", ""), json.dumps(ev.get("data") or {}, default=str)))
-                    stored.append({**ev, "seq": seq, "ts": ts, "stream": stream})
+                                ev.get("to_status"), ev.get("note", ""), json.dumps(ev_data, default=str)))
+                    stored.append({**ev, "seq": seq, "ts": ts, "stream": stream, "data": ev_data})
                 for item in outbox:
                     self._exec(cur, "INSERT INTO outbox (id, kind, stream, payload, status, attempts, available_at, created) "
                                     "VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)",
@@ -211,6 +226,12 @@ class SqlStore:
                                 json.dumps(item.get("payload") or {}, default=str), item.get("available_at") or _ts(), _ts()))
                 if projection is not None:
                     self._upsert_projection(cur, projection)
+                if kv_updates:
+                    now = _ts()
+                    for k, v in kv_updates.items():
+                        self._exec(cur, "INSERT INTO kv (key, value, updated) VALUES (?, ?, ?) "
+                                        "ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated = excluded.updated",
+                                   (k, json.dumps(v, default=str), now))
         except sqlite3.IntegrityError as e:
             if "events" in str(e) or "UNIQUE" in str(e):
                 raise ConcurrencyError(str(e)) from e
@@ -252,9 +273,12 @@ class SqlStore:
         return [{"id": r[0], "stream": r[1], "seq": r[2], "type": r[3], "ts": r[4], "actor": r[5], "role": r[6], "to_status": r[7],
                  "note": r[8], "data": json.loads(r[9])} for r in rows]
 
-    def count_events(self, type_: str, since: datetime) -> int:
+    def count_events(self, type_: str, since: datetime, stream: Optional[str] = None) -> int:
         with self.tx() as cur:
-            self._exec(cur, "SELECT COUNT(*) FROM events WHERE type = ? AND ts >= ?", (type_, _ts(since)))
+            if stream:
+                self._exec(cur, "SELECT COUNT(*) FROM events WHERE type = ? AND ts >= ? AND stream = ?", (type_, _ts(since), stream))
+            else:
+                self._exec(cur, "SELECT COUNT(*) FROM events WHERE type = ? AND ts >= ?", (type_, _ts(since)))
             return cur.fetchone()[0]
 
     # ------------------------------------------------------------------ projections

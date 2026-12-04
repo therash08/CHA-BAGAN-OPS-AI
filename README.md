@@ -7,9 +7,9 @@ BanglaShield AI (Team 08), AI Builders Hackathon 2026 finale.
 
 CHA-BAGAN OPS AI replays mesh telemetry (requests, metrics, logs, traces, change events) through an eight-stage causal pipeline grounded in current AIOps & security research (**CaMeL** `arXiv:2503.18813`, **AIOpsLab** `arXiv:2501.06706`, **OpenRCA**, **HotOS '21 / OSDI '22 Metastable Failures**, **Wilson 1927**):
 
-> measure → correlate → attribute & falsify → counterfactual digital twin → decide (11 guards) → act (saga) → verify (Wilson 95%) → close (SHA-256 proof) & learn
+> measure → correlate → attribute & falsify → counterfactual digital twin → decide (10 active safety guards + budget) → act (saga) → verify (Wilson 95%) → close (SHA-256 proof) & learn
 
-Each stage records its reason, evidence, and tamper-evident SHA-256 link. A bounded AI agent proposes inside **6 code-enforced guardrail layers** (including CaMeL capability-taint provenance) and **11 deterministic + counterfactual safety guards**. Every action is idempotent, goes through a transactional outbox + Semaphore Bulkhead + RetryBudget, and is statistically verified before a human closes the incident.
+Each stage records its reason, evidence, and tamper-evident SHA-256 link. A bounded AI agent proposes inside **6 code-enforced guardrail layers** (including CaMeL capability-taint provenance) and **11 safety guard classes (10 active in `config/safety.yaml` + `budget`)**. Every action is idempotent, goes through a transactional outbox + Semaphore Bulkhead + RetryBudget, and is statistically verified before a human closes the incident.
 
 ### CAUSAL-SHIELD v2.0 Research Innovations
 - **5-Layer Causal Mechanism DAG & Adversarial Falsification Matrix** (`backend/domain/causal.py`): explicitly falsifies caller crashes and newer decoy commits (`recency_bias_defeated`).
@@ -25,7 +25,7 @@ Each stage records its reason, evidence, and tamper-evident SHA-256 link. A boun
 | Status of every requirement | [`docs/REQUIREMENT_MATRIX.md`](docs/REQUIREMENT_MATRIX.md) (honest labels: VERIFIED / IMPLEMENTED BUT NOT VERIFIED / PARTIAL / MISSING / BLOCKED) |
 | Architecture, C4, patterns | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/adr/`](docs/adr/) |
 | Test evidence (environment, steps, expected vs observed) | [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md) |
-| Sprint status, plan, handover, task board | [`docs/SPRINT_STATUS.md`](docs/SPRINT_STATUS.md), [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md), [`docs/SPRINT_HANDOVER.md`](docs/SPRINT_HANDOVER.md), [`docs/TASK_BOARD.md`](docs/TASK_BOARD.md) |
+| Sprint status, plan, handover, task board (archived internal notes) | [`docs/internal/`](docs/internal/) |
 | Live Demo Script & Judge Q&A | [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
 | Screenshots | [`docs/screenshots/`](docs/screenshots/) |
 | Observation document format | [`docs/FIXTURE_FORMAT.md`](docs/FIXTURE_FORMAT.md) |
@@ -125,7 +125,7 @@ python tools/check_fixtures.py
 python tests/check_cases.py
 ```
 
-Last recorded full suite run: **128 passed, 7 skipped** on SQLite (`pytest`), **36 passed** on PostgreSQL 16 integration, plus **7 passed** CAUSAL-SHIELD v2.0 unit tests (`tests/unit/test_causal_shield.py`). Ruff is clean, and `check_fixtures.py` / `check_cases.py` pass (`OK`). The 7 skips are Part I cases whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
+Last recorded full suite run (`2026-12-05`): **155 passed, 7 skipped** on SQLite (`pytest`, `0 failed` in `100.41s`, incl. unit, integration, chaos, API, live-adapter contract, acceptance A–R, variants, R8/R14, and CAUSAL-SHIELD v2.0 suites) plus **36 passed** on PostgreSQL 16 integration (`scripts/setup_postgres.sh` on Linux). Ruff (`ruff check .`) is clean (`All checks passed!`), and `check_fixtures.py` / `check_cases.py` pass (`OK`). The 7 skips are Part I cases (`B–H`) whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
 
 ## Configuration
 
@@ -179,10 +179,20 @@ Full presenter notes + 2-minute judge Q&A live in [`docs/DEMO_SCRIPT.md`](docs/D
 2. **Replay A & Overview.** On **Incidents**, choose **New investigation** and pick `corrected/scenario-A.compact.json` (or click **Run Scenario A Demo**). The incident opens at SEV-1, `AWAITING_APPROVAL`. Overview shows the burn-rate ladder, canary rollout exclusions, and the blast-radius dependency graph with `CAUSE` flagged on `ledger-service`.
 3. **Causal Twin & Cryptographic Proof.** Open the **Causal Twin** tab for the **5-layer Structural Causal DAG** + Adversarial Falsification Matrix (`recency_bias_defeated`), **15-minute Counterfactual Digital Twin** (`do(action)` vs `do(nothing)`, metastability `R₀`, Little's Law cliffs), **CaMeL Taint Provenance** table, and self-verified **9-link SHA-256 Decision Proof** (`/incidents/{id}/proof`).
 4. **Evidence & Agent.** View correlated queries, log↔span joins (`trace_id`, `x-request-id`, exemplars), ruled-out candidates, and the step-by-step agent trajectory across **6 guardrail layers** and token budgets.
-5. **Plan & Safety Gate.** Inspect the **11-guard safety chain** (including `human_recency` and `counterfactual_twin`). Switch role to approver (**Act as approver**) and **Approve**.
+5. **Plan & Safety Gate.** Inspect the **safety chain** (`10` active guards in `config/safety.yaml` + `budget` guard class = `11` total, including `human_recency` and `counterfactual_twin`). Switch role to approver (**Act as approver**) and **Approve**.
 6. **Verify & Premature-Close Guard.** The worker opens the revert PR (real diff + local YAML/Istio CI checks). Before verification holds, clicking **Test premature close (409 guard)** demonstrates `409 VERIFICATION_REQUIRED`. Once verified (Wilson 95% + *cause removed* vs *symptom resolved*), **Close** to inspect the BST Post-Incident Review.
 7. **Platform & AI Log Classifier.** Error budget, multi-service SLO directory (`/slo`), live `p50/p95/p99` API latency, Section 19 Resilience Fabric (`Bulkhead`, `RetryBudget`, `DomainEventBus`), cross-service alert coalescing (`POST /alerts/ingest`), and live **AI Log Classifier** (`POST /ai/classify-log`) testing Gemini + `<untrusted>` EN/বাংলা injection scanning.
 8. **Settings.** Kill switch, telemetry failover drill (`primary` / `secondary` down → `read_only` mode), OpenSLO/Prometheus YAML export links, and 1-click **Demo data reset** (`POST /admin/reset`, admin only).
+
+## AI Approach & Guardrail Boundaries
+
+- **What runs inside the LLM vs. deterministic code:** Gemini (`GeminiReasoning`) is strictly a bounded proposer inside [`backend/domain/agent.py`](backend/domain/agent.py) (`query_metrics`, `query_logs`, `query_traces`, `get_trace`, `list_changes`, `propose_attribution`, `propose_plan`, `ask_operator`, `finish`) plus live log classification (`POST /ai/classify-log`). All attribution cross-checks, counterfactual simulations (`backend/domain/twin.py`), safety gates (`backend/domain/safety.py`), state transitions (`backend/domain/lifecycle.py`), and Wilson verification (`backend/domain/verification.py`) are executed by deterministic Python domain code.
+- **Fallback & Cross-Check:** When `GEMINI_API_KEY` is absent, rate-limited, or times out (60s client budget), the `CircuitBreaker` and deterministic `RulesReasoning` cross-check keep full evidence collection and remediation planning available, routing unresolved conflicts to `NEEDS_REVIEW`. Model citations are independently tracked (`model_cited_ids` / `model_evidence_path_validity`).
+
+## Team Contributions & AI-Assistant Disclosure
+
+- **Team:** BanglaShield AI (Team 08) — AI Builders Hackathon 2026.
+- **Division of Responsibility & Verification:** Problem framing, safety/SLO policy design, research synthesis (`CaMeL`, `AIOpsLab`, `OpenRCA`, metastable retry theory), integration testing, and live stack/Vercel verification were authored and reviewed by the team. AI coding assistants were used to accelerate boilerplate scaffolding, UI components, and test expansion; every claimed fix, guardrail invariant, and metric in this repository is independently verified by local `pytest`, `ruff`, fixture checkers, and GitHub Actions CI rather than taken on model assertion alone.
 
 ## Known limitations
 
@@ -194,7 +204,7 @@ Full presenter notes + 2-minute judge Q&A live in [`docs/DEMO_SCRIPT.md`](docs/D
 
 ```
 backend/
-  domain/        framework-free core: SLO maths, attribution, causal DAG, digital twin, CaMeL provenance, SHA-256 proof, 11-guard safety chain, 6 guardrails, lifecycle, ports
+  domain/        framework-free core: SLO maths, attribution, causal DAG, digital twin, CaMeL provenance, SHA-256 proof, 11 safety guard classes (10 active in safety.yaml), 6 guardrails, lifecycle, ports
   app/           application services: IncidentService (driving port), DomainEventBus, investigation, worker, observability (Metrics.percentiles, OtlpLogBuffer)
   adapters/      resilience (Bulkhead, RetryBudget), fixture/live telemetry, reasoning (gemini/rules/fault), remediation (git saga/simulated),
                  store (SQLite/PostgreSQL, outbox), notify

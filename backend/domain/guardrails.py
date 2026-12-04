@@ -226,11 +226,15 @@ def validate_attribution_proposal(p: dict, known_ids: set, changes: list, kinds:
             raise GuardrailRejection("output", f"evidence cited under the wrong kind: {wrong_kind}")
         cause = p.get("cause") or {}
         if cause.get("change_event"):
-            match = [c for c in changes if c.change_id == cause["change_event"] and c.field == cause.get("field")]
+            ce = cause["change_event"]
+            # W1: accept either commit SHA (change_id) or change record ID (CFG-xxx) and normalize
+            match = [c for c in changes if ce in (c.change_id, c.id) and (not cause.get("field") or c.field == cause.get("field"))]
             if not match:
-                raise GuardrailRejection("output", f"cause names change {cause.get('change_event')} / field {cause.get('field')} "
+                raise GuardrailRejection("output", f"cause names change {ce} / field {cause.get('field')} "
                                                    "which is not in the change history: rejected")
             c = match[0]
+            if cause["change_event"] != c.change_id:
+                cause["change_event"] = c.change_id
             for k, real in (("previous_value", c.previous), ("current_value", c.current), ("object_name", c.object_name)):
                 if cause.get(k) is not None and str(cause.get(k)) != str(real):
                     raise GuardrailRejection("output", f"cause.{k}={cause.get(k)!r} contradicts the recorded change ({real!r})")

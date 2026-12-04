@@ -57,7 +57,7 @@ const STAGES = [
       title: "1. Measure user impact",
       badge: "Step 1 · SLO Burn",
       what: "Separates customer-facing BDT checkout failures from canary traffic and internal noise before computing the two-window burn-rate ladder.",
-      why: "Prevents false 3 AM pages when only 1 canary pod blips while bKash / Nagad checkout remains healthy.",
+      why: "Prevents false 3 AM pages when only 1 canary pod blips while PataPay / ChayaWallet checkout remains healthy.",
       cta: "Inspect Platform SLO",
       route: ["platform"],
     },
@@ -240,6 +240,7 @@ export default function AIGuide({ onGo, toast }) {
       }
       const res = await api("/incidents/replay", {
         method: "POST",
+        timeoutMs: 60000,
         body: { fixture, reasoning: "rules" },
       });
       toast({ tone: "green", title: `Created ${res.id}`, body: res.title });
@@ -402,7 +403,7 @@ export default function AIGuide({ onGo, toast }) {
             <g className={`guide-node ${step === 0 ? "hl" : ""}`}>
               <rect x="16" y="88" width="148" height="56" rx="14" />
               <text x="90" y="111" textAnchor="middle" className="gn-t">Gateway Edge</text>
-              <text x="90" y="129" textAnchor="middle" className="gn-s">bKash / Nagad / Card</text>
+              <text x="90" y="129" textAnchor="middle" className="gn-s">PataPay / ChayaWallet / Card</text>
             </g>
 
             {/* payments-api SYMPTOM */}

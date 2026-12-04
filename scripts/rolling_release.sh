@@ -2,13 +2,20 @@
 # Rolling release (Statement 14C): replace api-1 then api-2 with a new version while nginx keeps
 # serving from the other instance. A probe hits the entry point throughout and reports every
 # failed request, so "zero failed requests" is measured, not claimed.
-#   scripts/rolling_release.sh 1.1.0
+#   scripts/rolling_release.sh 1.1.0 [--via-r5]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-8080}"
-NEW="${1:?usage: rolling_release.sh NEW_VERSION}"
+NEW="${1:?usage: rolling_release.sh NEW_VERSION [--via-r5]}"
+VIA_R5="${2:-}"
 cd "$ROOT"
 [ -f .env ] && set -a && . ./.env && set +a
+if [ "$VIA_R5" = "--via-r5" ]; then
+  curl -s -X POST -H 'Content-Type: application/json' -H 'X-Actor: release-bot' -H 'X-Role: admin' \
+    -H "Idempotency-Key: release-$NEW" \
+    -d "{\"alerts\":[{\"service\":\"payments-api\",\"upstream\":\"payments-api\",\"severity\":\"SEV-3\",\"summary\":\"Rolling deployment transition to $NEW\"}]}" \
+    "http://127.0.0.1:$PORT/alerts/ingest" >/dev/null || true
+fi
 PROBE_LOG="var/log/rolling-probe.log"
 : > "$PROBE_LOG"
 

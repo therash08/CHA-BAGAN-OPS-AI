@@ -328,3 +328,24 @@ def test_gemini_http_500_opens_breaker_and_routes_to_review(svc, fake_gemini):
     inc = svc.replay(A, "alice", "responder", reasoning="gemini")
     assert inc["status"] in ("NEEDS_REVIEW", "ESCALATED")
     assert svc.observations(inc["id"], "requests", 1, 0)["requests"]
+
+
+def test_per_service_slo_override_and_unknown_service_404(client):
+    assert client.put("/slo", json={"service": "no-such-svc", "objective": 0.99}, headers=ADM).status_code == 404
+    r = client.put("/slo", json={"service": "ledger-service", "objective": 0.992}, headers=ADM)
+    assert r.status_code == 200
+    svcs = {s["service"]: s["objective"] for s in client.get("/slo", headers=R).json()["services"]}
+    assert svcs["ledger-service"] == pytest.approx(0.992)
+    assert svcs["payments-api"] == pytest.approx(0.999)
+
+
+def test_optional_server_api_token_enforced_when_configured(client, monkeypatch):
+    monkeypatch.setenv("CHABAGAN_API_TOKEN", "top-secret-token")
+    assert client.get("/slo", headers=R).status_code == 200
+    assert client.post("/incidents/replay", json={"fixture": A}, headers=R).status_code == 403
+    assert client.post(
+        "/incidents/replay",
+        json={"fixture": A},
+        headers={**R, "Authorization": "Bearer top-secret-token"},
+    ).status_code == 201
+

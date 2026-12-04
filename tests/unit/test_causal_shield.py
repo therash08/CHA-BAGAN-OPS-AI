@@ -214,3 +214,100 @@ def test_section19_resilience_and_observability():
     lb = OtlpLogBuffer("svc", m)
     lb.emit("INFO", "hello", {"incident": "INC-1"})
     assert len(lb.recent(5)) == 1
+
+
+def test_twin_peak_window_breach_flag():
+    ev = SimpleNamespace(
+        changes=[ChangeEvent(id="C1", source="git", at=_dt(-180), change_id="11aa0c3", object_kind="DestinationRule",
+                             object_name="ledger-service", field="trafficPolicy.connectionPool.tcp.maxConnections",
+                             previous="200", current="20")],
+        spans=[Span(id="S1", trace_id="t1", span_id="s1", parent_span_id=None, service="payments-api",
+                    span_kind="CLIENT", status_code="OK", attributes={}, duration_ms=100.0)],
+        metrics=[],
+    )
+    res = twin.simulate_counterfactuals(
+        ev,
+        {"status": "declined", "mechanism": "none"},
+        {"scope": "none"},
+        {"objective": 0.999, "indicator": {"total": 3000, "errors": 0, "burn": 0.3}, "peak_window": {"rps": 2500.0, "at": "2026-12-03T01:00:00Z"}},
+        {"actions": []},
+        {},
+        _dt(),
+    )
+    cliff = res["peak_cliffs"][0]
+    assert cliff["observed_peak_rps"] == 2500.0
+    assert cliff["breaches_at_observed_peak"] is True
+
+
+def test_w3_falsification_verdicts_are_evidence_derived():
+    from backend.domain.model import MetricSample, Span
+
+    ev_missing = SimpleNamespace(
+        metrics=[MetricSample(id="M1", name="istio_requests_total", labels={"response_code": "500", "destination_service_name": "payments-api"}, window_start=_dt(), window_end=_dt(5), value=50.0)],
+        spans=[],
+        changes=[],
+        signals={},
+        indicator={},
+    )
+    out = causal.build_causal_graph(
+        ev_missing,
+        {"status": "declined", "mechanism": "pool_overflow", "ruled_out": [], "signals": {"destination_5xx": True}},
+        {"scope": "edge_wide"},
+        {"indicator": {"error_rate": 0.05, "burn": 40.0}},
+    )
+    caller_test = next(t for t in out["falsification_tests"] if t["id"] == "FALSIFY-CALLER-CRASH")
+    callee_test = next(t for t in out["falsification_tests"] if t["id"] == "FALSIFY-CALLEE-DOWN")
+    assert caller_test["verdict"] == "INCONCLUSIVE"
+    assert callee_test["verdict"] == "INCONCLUSIVE"
+    assert not any(t["id"] == "VERIFY-CAUSAL-PATH" for t in out["falsification_tests"])
+
+    ev_with_trace = SimpleNamespace(
+        metrics=[MetricSample(id="M1", name="istio_requests_total", labels={"response_code": "503", "response_flags": "UO", "destination_service_name": "ledger-service"}, window_start=_dt(), window_end=_dt(5), value=50.0)],
+        spans=[Span(id="S1", trace_id="t1", span_id="s1", parent_span_id=None, service="payments-api",
+                    span_kind="CLIENT", status_code="ERROR", attributes={"upstream_cluster": "ledger-service"}, duration_ms=5.0)],
+        changes=[],
+        signals={},
+        indicator={},
+    )
+    out2 = causal.build_causal_graph(
+        ev_with_trace,
+        {"status": "attributed", "mechanism": "pool_overflow", "cause": {"target": "DestinationRule/ledger-service", "change_event": "9f2c1b4"},
+         "evidence": {"metrics": ["M1"], "spans": ["S1"], "changes": ["C1"]},
+         "distinguishing_metric": {"signal": "envoy_cluster_upstream_rq_pending_overflow"}, "ruled_out": [],
+         "signals": {"destination_5xx": False}},
+        {"scope": "edge_wide"},
+        {"indicator": {"error_rate": 0.05, "burn": 40.0}},
+    )
+    t_callee = next(t for t in out2["falsification_tests"] if t["id"] == "FALSIFY-CALLEE-DOWN")
+    assert t_callee["verdict"] == "FALSIFIED"
+    t_path = next(t for t in out2["falsification_tests"] if t["id"] == "VERIFY-CAUSAL-PATH")
+    assert t_path["verdict"] == "VERIFIED"
+
+
+def test_w4_twin_config_driven_no_forced_floor():
+    ev = SimpleNamespace(
+        changes=[ChangeEvent(id="C1", source="git", at=_dt(-60), change_id="c1", object_kind="DestinationRule",
+                             object_name="ledger-service", field="trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+                             previous="1024", current="32")],
+        spans=[],
+        metrics=[],
+    )
+    res = twin.simulate_counterfactuals(
+        ev,
+        {"status": "attributed", "mechanism": "pool_overflow", "cause": {"target": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "previous_value": "1024", "current_value": "32"}},
+        {"scope": "edge_wide"},
+        {"objective": 0.999, "indicator": {"total": 1000, "errors": 50, "error_rate": 0.05, "burn": 50.0}},
+        {"actions": []},
+        {},
+        _dt(),
+        twin_cfg={"default_latency_ms": 40.0, "default_window_seconds": 10},
+    )
+    assert res["baseline"]["trajectory"][0]["error_rate"] == pytest.approx(0.05)
+    assert res["metastability"]["r0"] < 1.0
+    assert res["parameters"]["latency_ms"] == 40.0
+    assert res["parameters"]["rps"] == 100.0
+    assert isinstance(res["assumptions_used"], list) and any("40.0" in a for a in res["assumptions_used"])
+    assert res["method"] == "heuristic_simulation"
+    assert res["label"] == "Simulated (heuristic estimate)"
+
+

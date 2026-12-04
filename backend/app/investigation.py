@@ -189,7 +189,7 @@ def playbook(inv: Investigation) -> list:
             f'sum by (cluster) (increase(envoy_cluster_upstream_rq_retry[{rng}]))',
             f'sum by (envoy_http_conn_manager_prefix) (increase(envoy_http_local_rate_limited[{rng}]))',
             'kube_pod_status_ready',
-        ]}, "breaker counters and response flags by reporter over the incident window"))
+        ] + CONTROLLER_METRICS}, "breaker counters, readiness and controller metrics in the window"))
     else:
         m = max(1, int((b.window_end - b.window_start).total_seconds() // 60))
         mp = inv.cfg["slo"].get("metric_path") or {}
@@ -205,6 +205,8 @@ def playbook(inv: Investigation) -> list:
             split.append((tool, {"queries": qs[i:i + 10]}, why + (f" (part {i // 10 + 1})" if len(qs) > 10 else "")))
     steps = split
     steps.append(("query_logs", {"query": '{level=~"warn|error|fatal"}', "limit": 100}, "proxy and application warnings"))
+    if b.context.get("controllers"):
+        steps.append(("query_logs", {"query": '{service=~"argocd|flux"}', "limit": 50}, "GitOps controller reconcile and self-heal logs"))
     steps.append(("query_traces", {"query": "{ status = error }", "limit": 50}, "failing spans"))
     lat = inv.slo.get("latency") or {}
     if lat.get("fires") or inv.ev.indicator.get("latency_breach"):
@@ -268,7 +270,7 @@ def analyse(inv: Investigation, incident_id: str, corrections: list = (), verifi
         attribution["verification"] = verification
     plan = build_plan(incident_id, attribution, blast, ev.changes, cfg["agent"], ev.context, verification)
     causal_graph = build_causal_graph(ev, attribution, blast, inv.slo)
-    twin = simulate_counterfactuals(ev, attribution, blast, inv.slo, plan, ev.context, inv.bundle.decision_time)
+    twin = simulate_counterfactuals(ev, attribution, blast, inv.slo, plan, ev.context, inv.bundle.decision_time, cfg["safety"].get("twin"))
     twin_by_id = {s["action_id"]: s for s in twin.get("actions") or [] if s.get("action_id")}
     for a in plan.get("actions") or []:
         if a.get("action_id") in twin_by_id:

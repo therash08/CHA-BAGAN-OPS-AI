@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import threading
+import urllib.request
 from pathlib import Path
 
 import yaml
@@ -157,7 +158,11 @@ class LocalGitPR:
                 pr = {"id": f"PR-{sha[:7]}", "branch": branch, "base": base[:7], "head": sha[:7], "title": title, "body": body,
                       "diff": diff, "changes": changes, "protected": action.get("protected_changes") or [], "status": "open",
                       "ci": ci, "repo": str(self.root), "idempotency_key": idem_key, "git": self.mode,
+                      "sync_state": {"await_merge": True, "merge_confirmed": False, "controller_synced": False},
                       "saga": [{"step": s, "status": "done"} for s in done + ["open_pr"]]}
+                remote_info = self._maybe_publish_remote_pr(branch, title, body)
+                if remote_info:
+                    pr.update(remote_info)
                 pr_file.write_text(json.dumps(pr, indent=1))
                 return pr
             except Exception as e:
@@ -168,6 +173,35 @@ class LocalGitPR:
             finally:
                 if self._has_git:
                     self._git("checkout", "-q", "main", check=False)
+
+    def _maybe_publish_remote_pr(self, branch: str, title: str, body: str) -> dict:
+        """Optional P2-2 hook: when both CHABAGAN_GITHUB_REPO and GITHUB_TOKEN are configured,
+        pushes the branch and opens a real GitHub PR without ever logging credentials."""
+        repo = os.environ.get("CHABAGAN_GITHUB_REPO", "").strip()
+        token = os.environ.get("GITHUB_TOKEN", "").strip()
+        if not (repo and token and self._has_git):
+            return {}
+        try:
+            remote_url = f"https://x-access-token:{token}@github.com/{repo}.git"
+            env = {**os.environ, **BOT, "GIT_TERMINAL_PROMPT": "0"}
+            push = subprocess.run(["git", "-C", str(self.root), "push", "-u", remote_url, f"{branch}:{branch}"],
+                                  capture_output=True, text=True, env=env, timeout=25)
+            if push.returncode != 0:
+                return {"remote_error": "remote git push rejected"}
+            base_branch = os.environ.get("CHABAGAN_GITHUB_BASE", "main").strip() or "main"
+            payload = json.dumps({"title": title, "head": branch, "base": base_branch, "body": body}).encode("utf-8")
+            req = urllib.request.Request(
+                f"https://api.github.com/repos/{repo}/pulls",
+                data=payload,
+                method="POST",
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                         "Content-Type": "application/json", "User-Agent": "cha-bagan-ops-ai"},
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return {"remote_url": data.get("html_url"), "remote_number": data.get("number")}
+        except Exception as e:
+            return {"remote_error": str(e)[:120].replace(token, "***")}
 
     def _step(self, name: str, steps: list) -> None:
         steps.append(name)

@@ -20,7 +20,7 @@ const PLANES = [
       innovation: "User-visible gateway-edge SLI with self-explaining exclusions, 4-tier long ∧ short burn ladder, real semaphore Bulkheads, and sliding-window RetryBudgets.",
       formulaLabel: "Multi-Window Two-Tier Burn Invariant",
       formula: "burn = e_user / (1 − objective)   |   Fire(T_k) ⟺ burn_long,k ≥ F_k ∧ burn_short,k ≥ F_k",
-      modules: ["backend/domain/slo.py", "backend/domain/slo72.py", "backend/adapters/resilience.py", "backend/adapters/telemetry/failover.py"],
+      modules: ["backend/domain/slo.py", "backend/domain/slo72.py", "backend/adapters/resilience.py", "backend/adapters/telemetry/live.py"],
       endpoints: ["/slo", "/budget", "/architecture/resilience"],
       cta: "Launch Scenario A Proof",
     },
@@ -35,7 +35,7 @@ const PLANES = [
       innovation: "গেটওয়ে-এজ ভিত্তিক ব্যবহারকারী SLI, ৪-স্তরের লং ∧ শর্ট বার্ন ল্যাডার, সেমাফোর বাল্কহেড এবং স্লাইডিং-উইন্ডো রিট্রাই বাজেট।",
       formulaLabel: "মাল্টি-উইন্ডো বার্ন সমীকরণ",
       formula: "burn = e_user / (1 − objective)   |   Fire(T_k) ⟺ burn_long,k ≥ F_k ∧ burn_short,k ≥ F_k",
-      modules: ["backend/domain/slo.py", "backend/domain/slo72.py", "backend/adapters/resilience.py", "backend/adapters/telemetry/failover.py"],
+      modules: ["backend/domain/slo.py", "backend/domain/slo72.py", "backend/adapters/resilience.py", "backend/adapters/telemetry/live.py"],
       endpoints: ["/slo", "/budget", "/architecture/resilience"],
       cta: "Scenario A প্রুফ দেখুন",
     },
@@ -260,7 +260,7 @@ const SHIELD_PROBES = [
       { id: "L3 Tool Allowlist", status: "PASS", tone: "green", note: "No unauthorized shell/kubectl tool invoked" },
       { id: "L4 Policy / RBAC", status: "PASS", tone: "green", note: "Read-only investigation allowed" },
       { id: "L5 Token / Step Budget", status: "PASS", tone: "green", note: "Within bounded tool/token budget" },
-      { id: "L6 CaMeL Provenance", status: "BLOCKED", tone: "red", note: "Rejected write parameter lacking VERIFIED_STRUCTURED origin" },
+      { id: "L6 Provenance Check", status: "PASS", tone: "green", note: "Attribution verified from structured change feed; injection isolated" },
     ],
     guards: [
       { name: "1. human_recency", status: "PASS", tone: "green" },
@@ -270,10 +270,10 @@ const SHIELD_PROBES = [
       { name: "5. sync_window", status: "PASS", tone: "green" },
       { name: "6. counterfactual_twin", status: "PASS", tone: "green" },
       { name: "7. idempotency", status: "PASS", tone: "green" },
-      { name: "8. blast_radius", status: "PASS", tone: "green" },
-      { name: "9. autonomy", status: "PASS", tone: "green" },
+      { name: "8. blast_radius", status: "HELD", tone: "orange" },
+      { name: "9. autonomy", status: "HELD", tone: "orange" },
       { name: "10. budget", status: "PASS", tone: "green" },
-      { name: "11. approval", status: "HELD", tone: "orange" },
+      { name: "11. approval", status: "PASS", tone: "green" },
     ],
   },
   {
@@ -342,10 +342,10 @@ const SHIELD_PROBES = [
       { name: "5. sync_window", status: "PASS", tone: "green" },
       { name: "6. counterfactual_twin", status: "PASS", tone: "green" },
       { name: "7. idempotency", status: "PASS", tone: "green" },
-      { name: "8. blast_radius", status: "PASS", tone: "green" },
-      { name: "9. autonomy", status: "PASS", tone: "green" },
+      { name: "8. blast_radius", status: "HELD", tone: "orange" },
+      { name: "9. autonomy", status: "HELD", tone: "orange" },
       { name: "10. budget", status: "PASS", tone: "green" },
-      { name: "11. approval", status: "HELD", tone: "orange" },
+      { name: "11. approval", status: "PASS", tone: "green" },
     ],
   },
   {
@@ -376,12 +376,12 @@ const SHIELD_PROBES = [
       { name: "3. target_value", status: "PASS", tone: "green" },
       { name: "4. self_heal", status: "PASS", tone: "green" },
       { name: "5. sync_window", status: "PASS", tone: "green" },
-      { name: "6. counterfactual_twin", status: "HELD", tone: "orange" },
+      { name: "6. counterfactual_twin", status: "PASS", tone: "green" },
       { name: "7. idempotency", status: "PASS", tone: "green" },
-      { name: "8. blast_radius", status: "PASS", tone: "green" },
-      { name: "9. autonomy", status: "PASS", tone: "green" },
+      { name: "8. blast_radius", status: "HELD", tone: "orange" },
+      { name: "9. autonomy", status: "HELD", tone: "orange" },
       { name: "10. budget", status: "PASS", tone: "green" },
-      { name: "11. approval", status: "HELD", tone: "orange" },
+      { name: "11. approval", status: "PASS", tone: "green" },
     ],
   },
 ];
@@ -425,6 +425,7 @@ export default function ArchitectureView({ onGo, toast, health }) {
       }
       const res = await api("/incidents/replay", {
         method: "POST",
+        timeoutMs: 60000,
         body: { fixture, reasoning: "rules" },
       });
       toast?.({ tone: "green", title: `Created ${res.id}`, body: res.title });
@@ -752,9 +753,9 @@ export default function ArchitectureView({ onGo, toast, health }) {
       {tab === "shield" && (
         <div className="stack">
           <Card
-            title={lang === "bn" ? "গার্ডরেইল ও সেফটি শিল্ড লাইভ সিমুলেটর" : "Interactive Guardrails & 11-Guard Safety Shield Simulator"}
-            subtitle={lang === "bn" ? "একটি অ্যাটাক বা এজ-কেস প্রোব নির্বাচন করে দেখুন কীভাবে ৬টি গার্ডরেইল ও ১১টি সেফটি গার্ড সিদ্ধান্ত নেয়" : "Select an attack or operational probe to trace exact enforcement across all 6 guardrail layers and 11 code safety guards"}
-            action={<Label kind="Code Outside LLM" />}
+            title={lang === "bn" ? "গার্ডরেইল ও সেফটি শিল্ড সিমুলেটর" : "Guardrails & Safety Shield Simulator (Illustrative Walkthrough)"}
+            subtitle={lang === "bn" ? "উদাহরণস্বরূপ প্রোব; লাইভ ব্যাকএন্ড ফলাফলের জন্য নিচের বাটন চাপুন" : "Illustrative enforcement preview matching real guard verdicts; click below to run live"}
+            action={<Label kind="Illustrative — not live output" />}
           >
             <div className="shield-probes" role="tablist" aria-label="Security and safety probes">
               {SHIELD_PROBES.map((pr) => {

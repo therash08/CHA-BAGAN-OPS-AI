@@ -168,7 +168,7 @@ class FailoverTelemetry:
     def _call(self, method: str, *args, **kw):
         errors = []
         self.retry_budget.record_call()
-        for idx, (p, b) in enumerate(zip(self.paths, self.breakers)):
+        for p, b in zip(self.paths, self.breakers):
             if not hasattr(p, method) or not b.allow():
                 continue
             try:

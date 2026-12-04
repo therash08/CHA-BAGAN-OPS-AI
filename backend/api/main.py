@@ -8,6 +8,7 @@ IncidentService, and maps domain errors to the Section 12 error body
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import time
@@ -28,6 +29,7 @@ from backend.app.container import Container
 from backend.domain.lifecycle import DomainError, Status
 
 VERSION = os.environ.get("CHABAGAN_VERSION", "1.0.0")
+GIT_SHA = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or os.environ.get("CHABAGAN_GIT_SHA") or "local")[:12]
 container: Optional[Container] = None
 
 
@@ -79,6 +81,15 @@ async def validation_error(_: Request, e: RequestValidationError):
     return err(422, "INVALID_INPUT", f"invalid request: {first.get('msg', 'malformed input')}", f"field: {loc or 'body'}")
 
 
+def _api_token_ok(request: Request) -> bool:
+    expected = os.environ.get("CHABAGAN_API_TOKEN", "").strip()
+    if not expected:
+        return True
+    auth = request.headers.get("authorization", "")
+    supplied = auth[7:].strip() if auth.lower().startswith("bearer ") else request.headers.get("x-api-token", "").strip()
+    return bool(supplied) and hmac.compare_digest(supplied, expected)
+
+
 @app.middleware("http")
 async def observe(request: Request, call_next):
     req_path = request.url.path
@@ -91,6 +102,9 @@ async def observe(request: Request, call_next):
         return response
     t0 = time.monotonic()
     c = get_container()
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _api_token_ok(request):
+        return err(403, "FORBIDDEN", "valid bearer or X-API-Token header required",
+                   "set Authorization: Bearer <CHABAGAN_API_TOKEN> or X-API-Token")
     try:
         response = await call_next(request)
     except StoreUnavailable as e:
@@ -103,6 +117,7 @@ async def observe(request: Request, call_next):
                       help="API request latency by route (this instance)")
     response.headers["X-Instance"] = c.instance
     response.headers["X-Version"] = VERSION
+    response.headers["X-Git-SHA"] = GIT_SHA
     return response
 
 
@@ -163,7 +178,7 @@ def readyz():
         breaker = _BREAKER.b.state() if _BREAKER.b else "closed"
     except Exception:
         pass
-    body = {"ready": bool(store.get("ok")), "instance": c.instance, "version": VERSION,
+    body = {"ready": bool(store.get("ok")), "instance": c.instance, "version": VERSION, "git_sha": GIT_SHA,
             "dependencies": {"state_store": store, "worker": {"heartbeat_age_s": hb_age, "ok": hb_age is not None and hb_age < 60},
                              "telemetry": {"paths": ["primary", "secondary"], "down": sorted(c.telemetry_down()) if store.get("ok") else [],
                                            "ok": len(c.telemetry_down() if store.get("ok") else set()) < 2,

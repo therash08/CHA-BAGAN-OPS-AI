@@ -8,6 +8,7 @@ Send these two headers with each request:
 
 - `X-Actor: <name>`
 - `X-Role: viewer | responder | approver | admin`
+- Optional write authentication: when `CHABAGAN_API_TOKEN` is configured on the server, mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) also require `Authorization: Bearer <token>` or `X-API-Token: <token>`.
 
 Read endpoints accept any role. Each write needs a specific permission; the permission table is in the [README](../README.md#roles).
 
@@ -46,13 +47,13 @@ Two infrastructure errors fall outside that order:
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/healthz` | Process liveness |
-| GET | `/readyz` | Dependency state: store, worker heartbeat, telemetry paths (`mode: normal / degraded / read_only`). Returns 503 when not ready |
+| GET | `/readyz` | Dependency state: store, worker heartbeat, telemetry paths, `instance`, and `git_sha` (`X-Git-SHA` response header; `mode: normal / degraded / read_only`). Returns 503 when not ready |
 | GET | `/metrics` | Prometheus text: SLO, budget, outbox depth and age, worker heartbeat age, HTTP request counts and latency, kill switch |
 | GET | `/alerts` | The three 14B alerts and DeadMansSwitch: condition, window, recovery, firing, and the firing/clearing log |
 | GET | `/dashboard` | One projection for the UI's Platform page |
 | GET | `/observability/spans?trace_id=` | The platform's own spans (ring buffer). They are also exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
 | GET | `/observability/logs?limit=` | Structured OTel logs emitted via DomainEventBus; also exported to OTLP `/v1/logs` when configured |
-| GET | `/architecture/resilience` | Live snapshot of Section 19 Bulkheads, RetryBudgets, DomainEventBus subscribers, CircuitBreakers, 6 guardrail layers, and 11 safety guards |
+| GET | `/architecture/resilience` | Live snapshot of Section 19 Bulkheads, RetryBudgets, DomainEventBus subscribers, CircuitBreakers, 6 guardrail layers, and 11 safety guard classes (10 active in `config/safety.yaml` + `budget`) |
 | GET | `/budget` | Error budget consumed and remaining |
 | GET | `/calibration` | R14: attribution precision, correct-abstention rate, evidence-path validity, corrections |
 | GET | `/notifications` | Notifications dispatched through the outbox |
@@ -64,7 +65,7 @@ Two infrastructure errors fall outside that order:
 |---|---|---|
 | GET | `/services` | Services, the dependency graph and edge path |
 | GET | `/slo` | Objective, window, exclusions, ladder, overrides, audit |
-| PUT | `/slo` | Admin. `{"objective": 0.99}`, `{"exclusions": {"canary-route": false}}`, `{"missing_history": "assume_sustained"}`. Audited. Recomputes from stored observations |
+| PUT | `/slo` | Admin. `{"objective": 0.99}` (all services), `{"service": "ledger-service", "objective": 0.995}` (per-service), `{"exclusions": {"canary-route": false}}`, `{"missing_history": "assume_sustained"}`. Audited. Recomputes from stored observations |
 | POST | `/slo/recompute` | Recomputes every open incident from stored data |
 | GET | `/slo/export?format=openslo\|prometheus` | R8 export: OpenSLO YAML, or Prometheus recording and alerting rules |
 

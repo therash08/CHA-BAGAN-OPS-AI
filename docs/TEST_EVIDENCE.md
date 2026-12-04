@@ -56,25 +56,24 @@ python tests/check_cases.py
 
 > **Warning.** The test suite resets the database named in `CHABAGAN_TEST_DATABASE_URL`. Point it at a dedicated database, and do not run it while the live stack's worker uses the same database. One run did exactly that: the stack's worker kept the heartbeat fresh, so `test_health_ready_metrics_alerts` (which expects WorkerStalled to fire) failed. After `scripts/stop_stack.sh`, the same suite passed 36/36.
 
-### Observed (2026-12-04T08:30:51Z)
+### Observed (latest full run: `2026-12-05`)
 
 | Suite | Result |
 |---|---|
-| `pytest` (SQLite) | **94 passed, 7 skipped**, 0 failed (40.7 s) |
-| Integration on PostgreSQL | **36 passed**, 0 failed (27.7 s) |
-| `ruff check .` | All checks passed |
-| `check_fixtures.py`, `check_cases.py` | OK, OK |
-| UI build | Built, no errors |
+| `pytest` (SQLite full suite) | **155 passed, 7 skipped, 0 failed** (`100.41 s`) |
+| Integration on PostgreSQL 16 (prior Linux run) | **36 passed, 0 failed** (`27.70 s`) |
+| `ruff check .` | `All checks passed!` |
+| `check_fixtures.py`, `check_cases.py` | `OK`, `OK` |
+| UI production build (`vite build`) | Built cleanly (`671 ms`) |
 
-Raw tail of the run:
+Raw tail of the `2026-12-05` run:
 
 ```
-94 passed, 7 skipped in 40.69s
-36 passed in 27.70s
+155 passed, 7 skipped in 100.41s (0:01:40)
 All checks passed!
 OK
 OK
-✓ built in 757ms
+✓ built in 671ms
 ```
 
 ### Skips
@@ -350,7 +349,8 @@ This measures the API's own `/incidents` list endpoint on an otherwise idle stac
 - `py_compile` across all `52` backend/test/tool Python files: **OK**
 - AST zero-framework boundary check on `backend/domain/`: **OK (`0` forbidden imports)**
 - Zero hardcoded scenario/SHA identifiers in `backend/`: **OK**
-- `tests/unit/test_causal_shield.py` (`7/7` tests): **PASS** (`causal.py`, `twin.py`, `provenance.py`, `proof.py`, `CounterfactualRiskGuard`, `Bulkhead`, `RetryBudget`, `DomainEventBus`, `Metrics.percentiles`, `OtlpLogBuffer`)
+- `tests/unit/test_causal_shield.py` (`10/10` tests): **PASS** (`causal.py` evidence-derived falsification verdicts, `twin.py` config-driven assumptions & no forced `1.25` floor, `provenance.py`, `proof.py`, `CounterfactualRiskGuard`, `Bulkhead`, `RetryBudget`, `DomainEventBus`, `Metrics.percentiles`, `OtlpLogBuffer`)
+- `tests/integration/test_chaos.py` (`6/6` chaos tests): **PASS** (telemetry failover/outage, store-down `ReadOnlyMode`, outbox lease expiry reclaim, Git saga failure compensation, 8-thread concurrent execute race, bulkhead/retry saturation)
 - Bangla/NFKC obfuscated injection guardrails + Wilson 95% `insufficient_traffic` + mock Gemini `503` failover through `Bulkhead`/`RetryBudget`: **OK**
 - `python tools/check_fixtures.py` (`39` fixture files incl. A–R + `10` variants) & `python tests/check_cases.py`: **OK, OK**
 - `npm --prefix frontend run build`: **built cleanly** (`#/architecture` Studio, `CausalShieldPanel`, bilingual EN/বাংলা, System/Light/Dark CSS)

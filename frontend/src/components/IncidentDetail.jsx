@@ -68,7 +68,7 @@ function Ladder({ ladder = [], projection }) {
   );
 }
 
-function Attribution({ incident, refresh, toast, onOpenCausal }) {
+function Attribution({ incident, refresh, toast, onOpenCausal, onJumpEvidence }) {
   const a = incident.attribution || {};
   const c = a.cause || {};
   const [correcting, setCorrecting] = useState(false);
@@ -99,7 +99,9 @@ function Attribution({ incident, refresh, toast, onOpenCausal }) {
           <div className="kv"><span>Mechanism</span><span className="mono">{a.mechanism}</span></div>
           <div className="kv"><span>Cause</span><span><span className="mono">{c.target}</span></span></div>
           {c.field && <div className="kv"><span>Field</span><span className="mono">{c.field}: <span className="old">{c.previous_value}</span> → <span className="new">{c.current_value}</span></span></div>}
-          <div className="kv"><span>Change</span><span className="mono">{c.change_event} ({c.source}) · {c.change_evidence_id}</span></div>
+          <div className="kv"><span>Change</span><span className="mono">{c.change_event} ({c.source}) · {c.change_evidence_id ? (
+            <button type="button" className="btn plain sm mono" style={{ padding: "1px 6px", fontSize: "0.85em" }} onClick={() => onJumpEvidence?.(c.change_evidence_id)}>{c.change_evidence_id}</button>
+          ) : null}</span></div>
           {c.effective_at && <div className="kv"><span>Effective</span><span>{fmtTime(c.effective_at, true)}</span></div>}
           {c.authorship?.accountable_human && <div className="kv"><span>Accountable</span><span>{c.authorship.accountable_human}</span></div>}
           {c.message && <div className="kv"><span>Commit message</span><span className="untrusted mono small">{c.message}</span></div>}
@@ -115,8 +117,18 @@ function Attribution({ incident, refresh, toast, onOpenCausal }) {
           {a.cause_state?.controller_reverted_fix && <div className="note warn">A controller reverted an earlier fix.</div>}
         </div>
       )}
-      {a.distinguishing_metric && (
-        <p className="small"><strong>Distinguishing signal:</strong> <span className="mono">{a.distinguishing_metric.signal}</span> = {fmtNum(a.distinguishing_metric.value)} ({a.distinguishing_metric.evidence?.join(", ")}). {a.distinguishing_metric.reading}</p>
+      {a.distinguishing_metric?.signal && (a.distinguishing_metric.value != null || a.distinguishing_metric.reading || (a.distinguishing_metric.evidence || []).length > 0) && (
+        <p className="small"><strong>Distinguishing signal:</strong> <span className="mono">{a.distinguishing_metric.signal}</span>
+          {a.distinguishing_metric.value != null ? <> = {fmtNum(a.distinguishing_metric.value)}</> : null}
+          {(a.distinguishing_metric.evidence || []).length > 0 && <> ({a.distinguishing_metric.evidence.map((eid, idx) => (
+            <span key={eid}>{idx > 0 ? ", " : ""}<button type="button" className="btn plain sm mono" style={{ padding: "0 4px", fontSize: "0.9em" }} onClick={() => onJumpEvidence?.(eid)}>{eid}</button></span>
+          ))})</>}.{a.distinguishing_metric.reading ? ` ${a.distinguishing_metric.reading}` : ""}</p>
+      )}
+      {(a.sources_searched || []).length > 0 && (
+        <div className="row wrap gap-s" style={{ margin: "6px 0" }}>
+          <span className="small muted">Sources searched:</span>
+          {a.sources_searched.map((src) => <Pill key={src} tone="gray">{src}</Pill>)}
+        </div>
       )}
       {(a.ruled_out_hypotheses || []).length > 0 && (
         <details className="disclosure">
@@ -230,7 +242,7 @@ function Attribution({ incident, refresh, toast, onOpenCausal }) {
   );
 }
 
-function Overview({ incident, services, refresh, toast, onOpenCausal }) {
+function Overview({ incident, services, refresh, toast, onOpenCausal, onJumpEvidence }) {
   const ind = incident.indicator || {};
   const i = ind.indicator || {};
   const blast = incident.blast_radius || {};
@@ -315,7 +327,7 @@ function Overview({ incident, services, refresh, toast, onOpenCausal }) {
         )}
       </div>
       <div className="stack">
-        <Attribution incident={incident} refresh={refresh} toast={toast} onOpenCausal={onOpenCausal} />
+        <Attribution incident={incident} refresh={refresh} toast={toast} onOpenCausal={onOpenCausal} onJumpEvidence={onJumpEvidence} />
       </div>
     </div>
     </div>
@@ -379,6 +391,7 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
   const setTab = (t) => { setTabState(t); try { sessionStorage.setItem(`chabagan.tab.${id}`, t); } catch { /* ignore */ } };
   const [error, setError] = useState(null);
   const [admin, setAdmin] = useState(false);
+  const [focusEvId, setFocusEvId] = useState(null);
   const [lang] = useLang();
   const version = useRef(-1);
 
@@ -421,8 +434,12 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
   ];
 
   const errRate = inc.indicator?.indicator?.error_rate;
+  const isResolved = inc.status === "RESOLVED";
+  const impactHealthy = isResolved || (errRate === 0 && !inc.indicator?.indicator?.latency_breach);
   const impactText = errRate != null
-    ? (errRate > 0 ? `${fmtPct(errRate, 1)} ${tr(lang, "impactSuffix")}` : tr(lang, "impactHealthy"))
+    ? (isResolved
+        ? `${fmtPct(errRate, 1)} pre-remediation (resolved)`
+        : (errRate > 0 ? `${fmtPct(errRate, 1)} ${tr(lang, "impactSuffix")}` : tr(lang, "impactHealthy")))
     : null;
 
   const setLevel = async (level) => {
@@ -443,13 +460,16 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
         <div className="detail-h">
           <div className="row wrap gap-s">
             <SeverityBadge value={inc.severity} large />
+            {inc.severity === "UNATTRIBUTED" && (inc.impact_severity || inc.indicator?.indicator?.latency_breach) && (
+              <Pill tone="orange">Impact: {inc.impact_severity || "SEV-2"}</Pill>
+            )}
             <StatusBadge value={inc.status} />
             {inc.running && <span className="live"><span className="pulse" aria-hidden="true" />Agent running</span>}
             <span className="mono muted small">{inc.id} · v{inc.version}</span>
           </div>
           <h1>{inc.title}</h1>
           {impactText && (
-            <div className={`impact-banner ${errRate > 0 ? "" : "ok"}`}>
+            <div className={`impact-banner ${impactHealthy ? "ok" : ""}`}>
               <span className="dot" aria-hidden="true" />
               <span>{impactText}</span>
             </div>
@@ -465,11 +485,11 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
         <Segmented label="Incident sections" value={tab} onChange={setTab} options={tabs} />
       </div>
       <div className="detail-body">
-        {tab === "overview" && <Overview incident={inc} services={services} refresh={load} toast={toast} onOpenCausal={() => setTab("causal")} />}
+        {tab === "overview" && <Overview incident={inc} services={services} refresh={load} toast={toast} onOpenCausal={() => setTab("causal")} onJumpEvidence={(eid) => { setFocusEvId(eid); setTab("evidence"); }} />}
         {tab === "causal" && <CausalShieldPanel incident={inc} toast={toast} />}
         {tab === "evidence" && (
           <div className="stack">
-            <Card title={tr(lang, "evidenceTimeline")}><EvidenceTimeline incident={inc} /></Card>
+            <Card title={tr(lang, "evidenceTimeline")}><EvidenceTimeline incident={inc} focusId={focusEvId} /></Card>
             <div className="stack">
               <Card title={tr(lang, "metricSeries")} subtitle="Each value with the query that produced it"><SignalsTable incident={inc} /></Card>
               <Card title={tr(lang, "queriesIssued")} subtitle={`${(inc.attribution?.evidence_view?.queries || []).length} queries; bounded per call`}><QueryLog incident={inc} /></Card>

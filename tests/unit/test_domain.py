@@ -170,15 +170,54 @@ FRAMEWORKS = {"fastapi", "starlette", "uvicorn", "sqlalchemy", "psycopg", "sqlit
               "subprocess", "backend.adapters", "backend.app", "backend.api"}
 
 
+def _check_domain_ast(source: str, filename: str) -> list:
+    bad = []
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if any(a.name == x or a.name.startswith(x + ".") for x in FRAMEWORKS):
+                    bad.append((filename, f"import:{a.name}"))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level > 1:
+                bad.append((filename, f"relative_import_escape:level={node.level}"))
+            if node.level == 0:
+                mod = node.module or ""
+                if any(mod == x or mod.startswith(x + ".") for x in FRAMEWORKS):
+                    bad.append((filename, f"from:{mod}"))
+                if mod == "importlib":
+                    bad.append((filename, "dynamic_import:importlib"))
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in ("open", "__import__"):
+                bad.append((filename, f"builtin_call:{node.func.id}"))
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in ("read_text", "write_text", "read_bytes", "write_bytes", "import_module"):
+                bad.append((filename, f"attr_call:{node.func.attr}"))
+    return bad
+
+
 def test_domain_imports_no_frameworks_or_adapters():
     bad = []
     for f in (ROOT / "backend" / "domain").glob("*.py"):
-        tree = ast.parse(f.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
-                [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
-            bad += [(f.name, n) for n in names if any(n == x or n.startswith(x + ".") for x in FRAMEWORKS)]
+        bad += _check_domain_ast(f.read_text(encoding="utf-8"), f.name)
     assert not bad, bad
+
+
+def test_w13_domain_ast_checker_catches_banned_patterns():
+    sample_bad = (
+        "import fastapi\n"
+        "from ..adapters.store import sql\n"
+        "importlib.import_module('requests')\n"
+        "open('x.txt').read()\n"
+        "__import__('sqlite3')\n"
+        "Path('x').read_text()\n"
+    )
+    hits = {msg for _, msg in _check_domain_ast(sample_bad, "bad.py")}
+    assert "import:fastapi" in hits
+    assert "relative_import_escape:level=2" in hits
+    assert "attr_call:import_module" in hits
+    assert "builtin_call:open" in hits
+    assert "builtin_call:__import__" in hits
+    assert "attr_call:read_text" in hits
 
 
 
@@ -274,3 +313,103 @@ def test_post_incident_review_displays_bst_timestamps():
     })
     assert "BST, UTC+6" in md
     assert "+06:00" in md
+
+
+def test_w1_validate_attribution_proposal_normalizes_evidence_id_to_change_id():
+    from datetime import datetime, timezone
+
+    from backend.domain.guardrails import validate_attribution_proposal
+    from backend.domain.model import ChangeEvent
+
+    changes = [
+        ChangeEvent(
+            id="C1",
+            source="git",
+            at=datetime.now(timezone.utc),
+            change_id="9f2c1b4",
+            object_kind="DestinationRule",
+            object_name="ledger-service",
+            field="trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+            previous="1024",
+            current="32",
+        )
+    ]
+    proposal = {
+        "status": "attributed",
+        "cause": {"change_event": "C1", "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests"},
+        "evidence": {"metrics": ["M1"], "spans": ["S1"]},
+    }
+    validate_attribution_proposal(proposal, {"M1", "S1", "C1"}, changes, {"M1": "metric", "S1": "span"})
+    assert proposal["cause"]["change_event"] == "9f2c1b4"
+
+
+def test_w9_short_window_severity_wording_is_honest():
+    from backend.domain.blast import severity
+
+    ind = {"burn": 40.0, "latency_breach": False}
+    ladder = [{"tier": 1, "threshold": 14.4, "windows": "1h / 5m", "fires": False,
+               "long": {"burn": 3.3}, "short": {"burn": 40.0}}]
+    sev = severity(ind, ladder, None, {"scope": "edge_wide"}, "attributed", {"min_user_visible_burn": 1.0})
+    assert sev["severity"] == "SEV-2"
+    assert "short-window burn 40.0x; long-window unobserved or below page threshold" in sev["reason"]
+    assert "below every page threshold" not in sev["reason"]
+
+
+def test_w10_504_ut_classifies_as_deadline_exceeded():
+    from datetime import datetime, timezone
+
+    import yaml
+
+    from backend.domain.attribution import classify
+    from backend.domain.evidence import EvidenceSet
+    from backend.domain.model import MetricSample
+
+    now = datetime.now(timezone.utc)
+    ev = EvidenceSet(
+        metrics=[MetricSample(id="M1", name="istio_requests_total",
+                              labels={"reporter": "source", "response_code": "504", "response_flags": "UT",
+                                      "destination_service_name": "ledger-service"},
+                              window_start=now, window_end=now, value=120.0)],
+        indicator={"burn": 10.0, "errors": 120, "total": 1200},
+    )
+    mech_cfg = yaml.safe_load((ROOT / "config" / "mechanisms.yaml").read_text(encoding="utf-8"))
+    out = classify(ev, mech_cfg)
+    assert out["primary"] == "deadline_exceeded"
+    assert "504" in out["distinguishing"]["signal"]
+
+
+def test_w11_unknown_service_object_routes_to_needs_review():
+    from datetime import datetime, timedelta, timezone
+
+    import yaml
+
+    from backend.domain.attribution import attribute
+    from backend.domain.evidence import EvidenceSet
+    from backend.domain.model import ChangeEvent, MetricSample, Span
+
+    now = datetime.now(timezone.utc)
+    ev = EvidenceSet(
+        metrics=[MetricSample(id="M1", name="istio_requests_total",
+                              labels={"reporter": "source", "response_code": "503", "response_flags": "UO",
+                                      "destination_service": "ledgr-svc-unknown"},
+                              window_start=now - timedelta(minutes=5), window_end=now, value=200.0),
+                 MetricSample(id="M2", name="envoy_cluster_upstream_rq_pending_overflow",
+                              labels={"cluster": "outbound|80||ledgr-svc-unknown.payments.svc.cluster.local"},
+                              window_start=now - timedelta(minutes=5), window_end=now, value=180.0)],
+        spans=[Span(id="S1", trace_id="t1", span_id="s1", parent_span_id=None, service="payments-api",
+                    span_kind="CLIENT", status_code="ERROR",
+                    attributes={"server.address": "ledgr-svc-unknown"}, duration_ms=12.0)],
+        changes=[ChangeEvent(id="C1", source="git", at=now - timedelta(minutes=10), change_id="abc9999",
+                             object_kind="DestinationRule", object_name="ledgr-svc-unknown",
+                             field="trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+                             previous="1024", current="16")],
+        indicator={"burn": 40.0, "errors": 200, "total": 5000, "errors_raw": 200},
+        context={"services": [{"id": "payments-api"}, {"id": "ledger-service"}]},
+    )
+    mech_cfg = yaml.safe_load((ROOT / "config" / "mechanisms.yaml").read_text(encoding="utf-8"))
+    safety_cfg = yaml.safe_load((ROOT / "config" / "safety.yaml").read_text(encoding="utf-8"))
+    res = attribute(ev, mech_cfg, safety_cfg, now, "^EMERGENCY-")
+    assert res["status"] == "needs_review"
+    assert "ledgr-svc-unknown" in (res.get("question") or "")
+
+

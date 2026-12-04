@@ -8,6 +8,7 @@ export default function Settings({ toast, onIdentity }) {
   const [scheme, changeScheme] = useColorScheme();
   const [auto, setAuto] = useState(null);
   const [slo, setSlo] = useState(null);
+  const [selectedSvc, setSelectedSvc] = useState("");
   const [objective, setObjective] = useState("");
   const [busy, setBusy] = useState(false);
   const [down, setDown] = useState([]);
@@ -16,7 +17,11 @@ export default function Settings({ toast, onIdentity }) {
     try {
       const [a, s] = await Promise.all([api("/autonomy"), api("/slo")]);
       setAuto(a); setSlo(s);
-      setObjective(String(s.services[0].objective));
+      const svcs = s.services || [];
+      const curName = (selectedSvc && svcs.some((x) => x.service === selectedSvc)) ? selectedSvc : svcs[0]?.service || "";
+      setSelectedSvc(curName);
+      const curSvc = svcs.find((x) => x.service === curName) || svcs[0];
+      if (curSvc) setObjective(String(curSvc.objective));
       const r = await fetch("/readyz").then((x) => x.json()).catch(() => ({}));
       setDown(r.dependencies?.telemetry?.down || []);
     } catch (e) { toast({ tone: "red", title: e.code, body: e.message }); }
@@ -31,7 +36,7 @@ export default function Settings({ toast, onIdentity }) {
   };
 
   const saveIdentity = (next) => { setId(next); setIdentity(next); onIdentity(next); };
-  const s = slo?.services?.[0];
+  const s = (slo?.services || []).find((x) => x.service === selectedSvc) || slo?.services?.[0];
   const ex = slo?.overrides?.slo?.exclusions || {};
 
   return (
@@ -78,7 +83,23 @@ export default function Settings({ toast, onIdentity }) {
         <Card title={tr(lang, "sloObjectiveTitle")} subtitle="Saving recomputes indicators, budgets and tiers for stored observations (no re-ingest). Admin only.">
           {s && (
             <>
-              <label className="field"><span>Objective (e.g. 0.999 = 99.9%)</span>
+              {(slo.services || []).length > 1 && (
+                <label className="field"><span>Service</span>
+                  <select value={s.service} onChange={(e) => {
+                    const nextName = e.target.value;
+                    setSelectedSvc(nextName);
+                    const nextSvc = slo.services.find((x) => x.service === nextName);
+                    if (nextSvc) setObjective(String(nextSvc.objective));
+                  }}>
+                    {slo.services.map((sv) => (
+                      <option key={sv.service} value={sv.service}>
+                        {sv.service} ({sv.edge_path ? `${(sv.objective * 100).toFixed(2)}% edge` : `${(sv.objective * 100).toFixed(2)}% internal`})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="field"><span>Objective for {s.service} (e.g. 0.999 = 99.9%)</span>
                 <input value={objective} onChange={(e) => setObjective(e.target.value)} inputMode="decimal" /></label>
               <label className="field"><span>Missing history assumption</span>
                 <select value={s.missing_history} disabled={busy}
@@ -110,7 +131,7 @@ export default function Settings({ toast, onIdentity }) {
               )}
               <div className="action-bar">
                 <button className="btn primary" disabled={busy || objective === String(s.objective)}
-                  onClick={() => run(() => api("/slo", { method: "PUT", body: { objective: Number(objective) } }), { title: "Objective saved", body: "incidents recomputed" })}>Save objective</button>
+                  onClick={() => run(() => api("/slo", { method: "PUT", body: { service: s.service, objective: Number(objective) } }), { title: `Objective saved (${s.service})`, body: "incidents recomputed" })}>Save objective</button>
                 <a className="btn sm" href="/slo/export?format=openslo" target="_blank" rel="noreferrer">OpenSLO YAML</a>
                 <a className="btn sm" href="/slo/export?format=prometheus" target="_blank" rel="noreferrer">Prometheus rules</a>
               </div>

@@ -23,6 +23,7 @@ from backend.adapters.reasoning.gemini import GeminiReasoning
 from backend.adapters.reasoning.rules import RulesReasoning
 from backend.adapters.remediation.gitpr import SagaFailed
 from backend.adapters.remediation.simulated import action_key
+from backend.adapters.resilience import RESILIENCE
 from backend.adapters.store.sql import ConcurrencyError, DuplicateKey
 from backend.app.config import merged
 from backend.app.investigation import Investigation, QueryBudgetExceeded, analyse, follow_up_traces, playbook, run_playbook
@@ -114,7 +115,7 @@ class IncidentService:
         return Incident.rebuild(incident_id, events)
 
     def _commit(self, inc: Incident, events: list, outbox: list = (), idempotency: dict = None,
-                idempotency_update: dict = None) -> Incident:
+                idempotency_update: dict = None, kv_updates: dict = None) -> Incident:
         """Append events with optimistic concurrency; fold them; write the projection in the same tx."""
         preview = Incident.rebuild(inc.id, [])
         preview.__dict__.update(json.loads(json.dumps(inc.__dict__, default=str)))
@@ -124,7 +125,7 @@ class IncidentService:
             preview.apply({**e, "seq": inc.version + i})
         try:
             stored = self.store.append(inc.id, inc.version, events, outbox=list(outbox), projection=self._projection(preview),
-                                       idempotency=idempotency, idempotency_update=idempotency_update)
+                                       idempotency=idempotency, idempotency_update=idempotency_update, kv_updates=kv_updates)
         except ConcurrencyError as e:
             raise Conflict("the incident changed while this command ran", f"reload and retry ({e})")
         for e in stored:
@@ -260,8 +261,9 @@ class IncidentService:
     def _pipeline(self, inc_id: str, bundle, actor: str, role: str, adapter: str, corrections: list = None) -> None:
         cfg = self.cfg()
         inc = self.load(inc_id)
-        telemetry = self.telemetry_factory(bundle)
-        th = telemetry.health() if hasattr(telemetry, "health") else {"ok": True}
+        with self.tracer.span("stage.collect", {"incident": inc_id}):
+            telemetry = self.telemetry_factory(bundle)
+            th = telemetry.health() if hasattr(telemetry, "health") else {"ok": True}
         if not th.get("ok"):
             self._degraded(inc, th, actor, role)     # Statement 14B: fail-closed, read-only
             return
@@ -323,7 +325,8 @@ class IncidentService:
                 run = run_agent(f"Find the cause of the {inc.service} indicator burn in {bundle.title!r} and propose a safe plan",
                                 reasoning, tools, cfg["agent"], autonomy=lambda: self.effective_autonomy(self.load(inc_id)),
                                 kill_switch=lambda: bool(self.autonomy_state().get("kill_switch")),
-                                taken_over=lambda: self.load(inc_id).taken_over_by, record=record, context=context)
+                                taken_over=lambda: self.load(inc_id).taken_over_by, record=record, context=context,
+                                span_cb=self.tracer.span)
             ai = {"adapter": reasoning.name, "status": run.ai_status, "agent_status": run.status, "budget": run.budget,
                   "rejections": run.rejections, "summary": run.summary,
                   "model_configured": getattr(reasoning, "configured", reasoning.name == "rules")}
@@ -346,12 +349,26 @@ class IncidentService:
             a["query_load"] = {"queries": len(inv.ev.queries), "budget": inv.max_queries,
                                "by_tool": _count(q["tool"] for q in inv.ev.queries),
                                "statement": f"{len(inv.ev.queries)} telemetry queries for this analysis (budget {inv.max_queries})"}
+            a["rules_check"] = {"status": a.get("status"), "mechanism": a.get("mechanism"), "cause": a.get("cause")}
+            if run.attribution and not isinstance(reasoning, RulesReasoning):
+                a["ai_reading"] = run.attribution
+                mc = [x for k in ("metrics", "logs", "spans", "changes")
+                      for x in (run.attribution.get("evidence") or {}).get(k, [])]
+                if mc:
+                    a["model_cited_ids"] = sorted(set(mc))
+            if run.plan:
+                ai["proposed_plan"] = run.plan
+                if analysis.get("plan") is not None:
+                    analysis["plan"]["ai_proposed_actions"] = run.plan.get("actions") or []
             if run.attribution and run.attribution.get("status") == "attributed" and a.get("cause"):
                 model_cause = (run.attribution.get("cause") or {}).get("change_event")
                 if model_cause and model_cause != a["cause"].get("change_event"):
                     a["status"] = "needs_review"
                     a["question"] = (f"The model attributed {model_cause}; the rules cross-check attributed {a['cause'].get('change_event')}. "
                                      "Which is right?")
+            if run.status == "needs_review":
+                a["status"] = "needs_review"
+                a["question"] = run.question or a.get("question") or "Operator input requested by the agent."
             cur = self.load(inc_id)
             evs = [self._ev(cur, "injection_flagged", "guardrails", "system", f, note=f"suspected instruction in {f['source']} "
                             f"{f['evidence_id']}: treated as data") for f in inv.ev.injections if f["id"] not in {x.get("id") for x in cur.injections}]
@@ -360,6 +377,8 @@ class IncidentService:
                 a["review_reason"] = f"AI processing failed ({run.summary}); original observations kept ({inc.source.get('observation_id')})"
             elif run.status == "escalated":
                 to = Status.ESCALATED
+            elif run.status == "needs_review" or a["status"] == "needs_review":
+                to = Status.NEEDS_REVIEW
             elif a["status"] == "attributed":
                 to = Status.ATTRIBUTED
             else:
@@ -388,7 +407,7 @@ class IncidentService:
         cfg = self.cfg()
         bundle = self._bundle(inc)
         hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
-        executed = self.store.count_events("action_executed", hour_ago)
+        executed = self.store.count_events("action_executed", hour_ago, stream=inc.id)
         attempts = sum(1 for x in inc.actions.values() if x.get("last") in ("action_executed",) and x.get("type") != "escalate")
         ctx = GuardContext(action=action, incident=inc.snapshot(), changes=bundle.changes, bundle_context=bundle.context,
                            decision_time=bundle.decision_time, safety_cfg=cfg["safety"], agent_cfg=cfg["agent"],
@@ -446,6 +465,7 @@ class IncidentService:
 
     def _replan(self, inc: Incident) -> dict:
         from types import SimpleNamespace
+
         from backend.domain.safety import build_plan
         from backend.domain.twin import simulate_counterfactuals
         bundle = self._bundle(inc)
@@ -455,7 +475,7 @@ class IncidentService:
             a["cause"], a["status"] = inc.decision["cause"], "attributed"
         plan = build_plan(inc.id, a, inc.blast_radius, bundle.changes, self.cfg()["agent"], bundle.context, verification)
         ev_proxy = SimpleNamespace(changes=bundle.changes, spans=bundle.spans, metrics=bundle.metrics)
-        twin = simulate_counterfactuals(ev_proxy, a, inc.blast_radius, inc.indicator, plan, bundle.context, bundle.decision_time)
+        twin = simulate_counterfactuals(ev_proxy, a, inc.blast_radius, inc.indicator, plan, bundle.context, bundle.decision_time, self.cfg()["safety"].get("twin"))
         twin_by_id = {s["action_id"]: s for s in twin.get("actions") or [] if s.get("action_id")}
         for act in plan.get("actions") or []:
             if act.get("action_id") in twin_by_id:
@@ -482,9 +502,16 @@ class IncidentService:
         plan["actions"] = [new if x["action_id"] == action_id else x for x in plan["actions"]]
         new["safety"] = self._evaluate(inc, new)
         new["requires_approval"] = new["safety"]["verdict"] == APPROVAL
+        plan_edits = list(self.store.kv_get("plan_edits", []))
+        edit_rec = {"incident": inc.id, "action_id": action_id, "before": before, "after": edits,
+                    "rationale": rationale, "actor": actor, "at": datetime.now(timezone.utc).isoformat()}
+        plan_edits.append(edit_rec)
         self._commit(inc, [self._ev(inc, "plan_edited", actor, role, {"plan": plan, "action_id": action_id, "before": before,
                                                                       "after": edits, "rationale": rationale},
-                                    note=f"{actor} edited {action_id}: {before} -> {edits}")])
+                                    note=f"{actor} edited {action_id}: {before} -> {edits}"),
+                           self._ev(inc, "learning_recorded", "platform", "system", {"kind": "plan_edit", **edit_rec},
+                                    note=f"plan edit recorded for {action_id}")],
+                     kv_updates={"plan_edits": plan_edits[-200:]})
         return self.get(incident_id)
 
     def _find_action(self, inc: Incident, action_id: str) -> dict:
@@ -643,7 +670,8 @@ class IncidentService:
                                 guards=verdict["blocking"])
         with self.tracer.span("stage.act", {"incident": inc.id, "action": action["type"]}):
             try:
-                result = self.remediation.execute(action, key, inc.snapshot(), dry_run=False)
+                with RESILIENCE.bulkhead("remediation").acquire():
+                    result = self.remediation.execute(action, key, inc.snapshot(), dry_run=False)
             except SagaFailed as e:
                 self._commit(inc, [self._ev(inc, "action_failed", worker, "worker", {"action_id": action["action_id"], "error": str(e),
                                                                                     "saga": e.steps}, note=str(e)[:200])],
@@ -690,7 +718,8 @@ class IncidentService:
         cfg = self.cfg()
         objective = float(next(iter(cfg["slo"]["services"].values()))["objective"])
         with self.tracer.span("stage.verify", {"incident": incident_id}):
-            samples = self.remediation.observe_after(inc.snapshot(), action)
+            with self.tracer.span("stage.observe", {"incident": incident_id}):
+                samples = self.remediation.observe_after(inc.snapshot(), action)
             cause = (inc.attribution or {}).get("cause") or {}
             res = verify(samples, objective, hold_samples=5, mechanism_signal=(inc.attribution or {}).get("mechanism"),
                          target_field=action.get("field") or cause.get("field"), target_value=action.get("to_value"))
@@ -780,16 +809,17 @@ class IncidentService:
             cause = {"object_kind": c.object_kind, "object_name": c.object_name, "target": c.target, "field": c.field,
                      "previous_value": c.previous, "current_value": c.current, "change_event": c.change_id, "change_evidence_id": c.id,
                      "source": c.source, "effective_at": iso(c.effective_at)}
-            rule = learning.correction_rule({"field": field, "object_name": c.object_name, "rationale": body.get("rationale", "")}, a)
-            corrections = self.store.kv_get("corrections", [])
-            if rule["id"] not in {r["id"] for r in corrections}:
-                corrections.append(rule)
-                self.store.kv_set("corrections", corrections)
-            self._commit(inc, [self._ev(inc, "attribution_corrected", actor, role, {"cause": cause, "rule": rule,
-                                                                                     "rationale": body.get("rationale", "")},
-                                        note=f"{actor} corrected the cause to {c.target} {c.field}"),
-                               self._ev(inc, "learning_recorded", "platform", "system", rule,
-                                        note=f"correction {rule['id']} will be reused when {rule['mechanism']} is seen again")])
+            with self.tracer.span("stage.learn", {"incident": incident_id}):
+                rule = learning.correction_rule({"field": field, "object_name": c.object_name, "rationale": body.get("rationale", "")}, a)
+                corrections = list(self.store.kv_get("corrections", []))
+                if rule["id"] not in {r["id"] for r in corrections}:
+                    corrections.append(rule)
+                self._commit(inc, [self._ev(inc, "attribution_corrected", actor, role, {"cause": cause, "rule": rule,
+                                                                                         "rationale": body.get("rationale", "")},
+                                            note=f"{actor} corrected the cause to {c.target} {c.field}"),
+                                   self._ev(inc, "learning_recorded", "platform", "system", rule,
+                                            note=f"correction {rule['id']} will be reused when {rule['mechanism']} is seen again")],
+                             kv_updates={"corrections": corrections})
             inc = self.load(incident_id)
             if inc.status in (Status.NEEDS_REVIEW,):
                 self._commit(inc, [self._ev(inc, "status_changed", actor, role, {"reason": "operator correction"}, to=Status.ATTRIBUTING),
@@ -945,7 +975,17 @@ class IncidentService:
                 raise InvalidInput("objective must be a number such as 0.999")
             if not 0.5 <= obj < 1:
                 raise InvalidInput("objective must be between 0.5 and 1 (exclusive)")
-            slo["objective"] = obj
+            if body.get("service"):
+                sname = str(body["service"]).strip()
+                known_svcs = self.base_cfg["slo"]["services"]
+                if sname not in known_svcs:
+                    raise NotFound(f"unknown service {sname!r}", f"known services: {sorted(known_svcs)}")
+                per_svc = dict(slo.get("services") or {})
+                per_svc[sname] = {**(per_svc.get(sname) or {}), "objective": obj}
+                slo["services"] = per_svc
+            else:
+                slo["objective"] = obj
+                slo.pop("services", None)
         if "missing_history" in body:
             if body["missing_history"] not in ("assume_clean", "assume_sustained"):
                 raise InvalidInput("missing_history must be assume_clean | assume_sustained")

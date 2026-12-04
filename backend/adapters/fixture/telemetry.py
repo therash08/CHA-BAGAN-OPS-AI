@@ -147,4 +147,4 @@ def _span_cond(s: Span, key: str, op: str, val: str) -> bool:
     return eq if op == "=" else not eq
 
 
-__all__ = ["FixtureTelemetry", "QueryError", "LogLine", "MetricSample"]
+__all__ = ["FixtureTelemetry", "MetricSample"]

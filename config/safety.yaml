@@ -24,3 +24,11 @@ invalid_values:
 
 blast_radius:
   auto_allowed_scopes: [single_route, canary_subset, single_pod]
+
+twin:
+  healthy_error_ratio: 0.15
+  default_window_seconds: 300
+  default_rps: 100.0
+  default_retry_multiplier: 2.5
+  default_latency_ms: 52.0
+  default_pods: 6

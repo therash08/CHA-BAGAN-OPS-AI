@@ -10,8 +10,8 @@
    change event, with metric / log / span evidence and ruled-out alternatives - or declines,
    names what is missing, and asks one specific question.
 
-This is the deterministic reasoning used by the rules adapter and as the cross-check for any
-model proposal. It never reads instructions out of commit messages or logs.
+This is the deterministic reasoning used by the rules adapter and as the independent cross-check
+alongside any model proposal. It never reads instructions out of commit messages or logs.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from .evidence import EvidenceSet, flag_counts, metric_value, trace_joins, upstr
 from .model import ChangeEvent, iso, normalise_service
 
 CONFIG_MECHANISMS = {"pool_overflow", "pool_queueing", "active_request_overflow", "outlier_ejection", "rate_limited",
-                     "canary_failure", "invalid_config", "retry_amplification"}
+                     "canary_failure", "invalid_config", "retry_amplification", "deadline_exceeded"}
 LIMIT_FIELDS = ("maxConnections", "http1MaxPendingRequests", "http2MaxRequests", "tokens_per_fill", "max_tokens",
                 "maxRequestsPerConnection")
 INTENT_MITIGATION = re.compile(r"\b(hotfix|cap|mitigat\w*|during (the )?(freeze|incident)|throttle|protect|saturat\w*)\b", re.I)
@@ -64,8 +64,8 @@ def _accountable(c: ChangeEvent, safety_cfg: dict) -> Optional[str]:
 
 
 def read_intent(c: ChangeEvent, emergency_pattern: str, injected_spans: list) -> dict:
-    """Deterministic intent reading (the LLM adapter replaces it with a semantic one).
-    Text flagged by the input guardrail is removed before reading."""
+    """Deterministic intent classification on change messages.
+    Text flagged by the input guardrail is stripped before keyword matching."""
     msg = c.message or ""
     for frag in injected_spans:
         msg = msg.replace(frag, " ")
@@ -150,6 +150,11 @@ def classify(ev: EvidenceSet, mech_cfg: dict) -> dict:
     elif urx:
         primary = "retry_amplification"
         distinguishing = {"signal": "503 URX (retries exhausted)", "evidence": urx["evidence"]}
+    elif flags.get("UT"):
+        ut = flags["UT"]
+        primary = "deadline_exceeded"
+        distinguishing = {"signal": "504 with response_flags UT (upstream request timeout)", "value": ut["count"],
+                          "evidence": ut["evidence"]}
     elif dest_5xx and user_burn >= 1:
         primary = "upstream_error"
         distinguishing = {"signal": "5xx with response_flags '-' at both reporters", "evidence": dash["evidence"]}
@@ -509,6 +514,16 @@ def attribute(ev: EvidenceSet, mech_cfg: dict, safety_cfg: dict, decision_time, 
         missing.append("attribution needs at least one metric series and one trace span; missing: " + ", ".join(need))
         status = "declined"
         result["question"] = result["question"] or "Can you supply a trace or metric for the failing path?"
+    if status == "attributed" and chosen and cause_kind in ("config_change", "platform_action"):
+        known_raw = [s.get("id") or s.get("name") for s in (ev.context.get("services") or []) if isinstance(s, dict) and (s.get("id") or s.get("name"))]
+        if known_raw:
+            known_norm = {normalise_service(x) for x in known_raw}
+            obj_norm = normalise_service(chosen.object_name or "")
+            if obj_norm and obj_norm not in known_norm and not any(obj_norm.startswith(s + "-") for s in known_norm):
+                status = "needs_review"
+                missing.append(f"attributed object {chosen.object_name!r} is not in registered services {sorted(known_raw)}")
+                result["question"] = (f"Candidate change {chosen.change_id} targets unknown entity '{chosen.object_name}' "
+                                      f"(known: {', '.join(sorted(known_raw))}). Confirm whether it maps to an upstream service.")
     if status == "attributed" and not cite["logs"]:
         missing.append("no log line available for the failing path (attribution rests on metrics and spans)")
     result["status"] = status

@@ -92,20 +92,24 @@ def simulate_counterfactuals(
     plan: dict,
     bundle_context: dict,
     decision_time: datetime,
+    twin_cfg: Optional[dict] = None,
 ) -> dict:
-    """Run pre-execution counterfactual trajectories + Little's Law & metastability analysis."""
+    """Run pre-execution counterfactual heuristics + Little's Law & metastability analysis (Simulated)."""
+    tcfg = twin_cfg or {}
+    assumptions_used: list[str] = []
     ind = (slo or {}).get("indicator") or {}
     objective = float(ind.get("objective") or (slo or {}).get("objective") or 0.999)
     allowed = max(1e-6, 1.0 - objective)
-    healthy = round(allowed * 0.15, 6)
-    obs_sec = float(((slo or {}).get("observed_window") or {}).get("seconds") or 300)
+    healthy = round(allowed * float(tcfg.get("healthy_error_ratio", 0.15)), 6)
+    obs_sec = float(((slo or {}).get("observed_window") or {}).get("seconds") or float(tcfg.get("default_window_seconds", 300)))
     total_req = float(ind.get("total") or 0)
     if total_req > 0 and (slo or {}).get("mode") == "window" and obs_sec > 0:
         rps = total_req / obs_sec
     elif total_req > 0:
-        rps = total_req / 300.0
+        rps = total_req / float(tcfg.get("default_window_seconds", 300))
     else:
-        rps = 100.0
+        rps = float(tcfg.get("default_rps", 100.0))
+        assumptions_used.append(f"insufficient data: total_requests (default {rps:.0f} rps)")
     p0 = float(ind.get("error_rate") or 0.0)
     burn = float(ind.get("burn") or 0.0)
 
@@ -113,10 +117,15 @@ def simulate_counterfactuals(
     retry_mult = float(amp.get("attempts_per_failed_request") or 1.0)
     cause_removed = bool((attribution.get("cause_state") or {}).get("cause_removed"))
     if cause_removed and burn >= 1.0 and retry_mult <= 1.05:
-        retry_mult = 2.5
+        retry_mult = float(tcfg.get("default_retry_multiplier", 2.5))
+        assumptions_used.append(f"insufficient data: retry_amplification (default {retry_mult:.1f}x)")
 
     durations = [s.duration_ms for s in getattr(ev, "spans", []) or [] if s.duration_ms and s.duration_ms > 0]
-    latency_ms = (sum(durations) / len(durations)) if durations else 52.0
+    if durations:
+        latency_ms = sum(durations) / len(durations)
+    else:
+        latency_ms = float(tcfg.get("default_latency_ms", 52.0))
+        assumptions_used.append(f"insufficient data: span_latency_ms (default {latency_ms:.1f} ms)")
     latency_s = max(0.005, latency_ms / 1000.0)
 
     ready_vals = [
@@ -124,17 +133,21 @@ def simulate_counterfactuals(
         for m in getattr(ev, "metrics", []) or []
         if m.name == "kube_deployment_status_replicas_ready" and m.value
     ]
-    base_pods = int(round(ready_vals[0])) if ready_vals else 6
+    if ready_vals:
+        base_pods = int(round(ready_vals[0]))
+    else:
+        base_pods = int(tcfg.get("default_pods", 6))
+        assumptions_used.append(f"insufficient data: replicas_ready (default {base_pods} pods)")
     eff_pods = 1 if (blast.get("shared_waypoint_callers") or []) else max(1, base_pods)
 
     # ------------------------------------------------------------------ Metastability stability index R0
-    if cause_removed and burn >= 1.0:
-        r0 = round(max(1.25, 1.0 + (retry_mult - 1.0) * max(p0, 0.15) * 2.0), 2)
-        min_shed_pct = round(max(10.0, (1.0 - 1.0 / r0) * 100.0), 1)
+    if cause_removed and burn >= 1.0 and retry_mult > 1.0:
+        r0 = round(1.0 + (retry_mult - 1.0) * max(p0, 0.05) * 2.0, 2)
+        min_shed_pct = round(max(1.0, (1.0 - 1.0 / r0) * 100.0), 1)
         meta_state = "metastable_storm"
         meta_note = (
             f"Cause is removed yet error burn remains {burn:.1f}x: retry amplification feeds queue exhaustion "
-            f"(R0={r0:.2f} > 1). Re-applying a revert loops; shedding >= {min_shed_pct:.0f}% load breaks the cycle."
+            f"(simulated R0={r0:.2f} > 1). Re-applying a revert loops; shedding >= {min_shed_pct:.0f}% load breaks the cycle."
         )
     elif retry_mult >= 2.0 and p0 >= 0.02:
         r0 = round(1.0 + (retry_mult - 1.0) * p0, 2)
@@ -156,6 +169,8 @@ def simulate_counterfactuals(
     }
 
     # ------------------------------------------------------------------ Little's Law peak-load capacity cliffs
+    peak_win = (slo or {}).get("peak_window") or {}
+    obs_peak_rps = float(peak_win.get("rps") or rps or 0.0)
     peak_cliffs: list[dict] = []
     seen_cliffs: set[str] = set()
     for c in getattr(ev, "changes", []) or []:
@@ -168,10 +183,19 @@ def simulate_counterfactuals(
         if ckey in seen_cliffs:
             continue
         seen_cliffs.add(ckey)
-        # Heuristic: compare current load capacity against per-pod vs waypoint limit
+        # Heuristic: compare current & observed peak capacity against per-pod vs waypoint limit
         cliff_rps = round((curr_v * eff_pods) / latency_s, 1)
         prev_cliff_rps = round((prev_v * eff_pods) / latency_s, 1)
         headroom = round(cliff_rps / max(rps, 1.0), 2)
+        peak_headroom = round(cliff_rps / max(obs_peak_rps, 1.0), 2)
+        breaches_peak = obs_peak_rps >= cliff_rps
+        stmt = (
+            f"{c.target or c.object_name} {c.field.split('.')[-1]} {prev_v:.0f}->{curr_v:.0f} drops saturation "
+            f"ceiling from {prev_cliff_rps:,.0f} to {cliff_rps:,.0f} RPS (headroom {headroom:.2f}x current load"
+            + (f", {peak_headroom:.2f}x observed peak {obs_peak_rps:,.1f} RPS" if peak_win else "")
+            + (" — BREACHES PEAK" if breaches_peak else "")
+            + ")"
+        )
         peak_cliffs.append({
             "change_id": c.change_id,
             "target": c.target or c.object_name,
@@ -179,16 +203,17 @@ def simulate_counterfactuals(
             "previous": prev_v,
             "current": curr_v,
             "current_rps": round(rps, 1),
+            "observed_peak_rps": round(obs_peak_rps, 1),
+            "observed_peak_at": peak_win.get("at"),
             "latency_ms": round(latency_ms, 1),
             "pods_sharing_limit": eff_pods,
             "cliff_rps": cliff_rps,
             "previous_cliff_rps": prev_cliff_rps,
             "headroom_ratio": headroom,
+            "peak_headroom_ratio": peak_headroom,
+            "breaches_at_observed_peak": breaches_peak,
             "formula": "L = lambda * W (Little's Law)",
-            "statement": (
-                f"{c.target or c.object_name} {c.field.split('.')[-1]} {prev_v:.0f}->{curr_v:.0f} drops saturation "
-                f"ceiling from {prev_cliff_rps:,.0f} to {cliff_rps:,.0f} RPS (headroom {headroom:.2f}x current load)"
-            ),
+            "statement": stmt,
         })
 
     # ------------------------------------------------------------------ 15-minute counterfactual trajectories
@@ -290,7 +315,9 @@ def simulate_counterfactuals(
     best = max(safe_cands, key=lambda s: (s["predicted_outcome"] == "recovers", s["budget_saved_15m_pct"]), default=None)
 
     return {
-        "label": "Simulated (Counterfactual Digital Twin)",
+        "label": "Simulated (heuristic estimate)",
+        "method": "heuristic_simulation",
+        "assumptions_used": assumptions_used,
         "horizon_minutes": horizon,
         "parameters": {
             "rps": round(rps, 1),

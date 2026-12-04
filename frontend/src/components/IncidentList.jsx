@@ -28,7 +28,12 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
       if (q && !`${f.fixture} ${f.title}`.toLowerCase().includes(q.toLowerCase())) continue;
       (g[f.group] ||= []).push(f);
     }
-    return g;
+    const GROUP_ORDER = ["Part I corrected", "Part II advanced", "Part II variants", "Part I (as written)"];
+    return Object.entries(g).sort(([a], [b]) => {
+      const ia = GROUP_ORDER.indexOf(a);
+      const ib = GROUP_ORDER.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
   }, [fixtures, q]);
 
   const onFile = async (e) => {
@@ -49,9 +54,9 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
           setBusy(false);
           return;
         }
-        r = await api("/incidents/upload", { method: "POST", body: { document: doc, label: label.trim() || "upload", reasoning } });
+        r = await api("/incidents/upload", { method: "POST", timeoutMs: 60000, body: { document: doc, label: label.trim() || "upload", reasoning } });
       } else {
-        r = await api("/incidents/replay", { method: "POST", body: { fixture: pick, reasoning } });
+        r = await api("/incidents/replay", { method: "POST", timeoutMs: 60000, body: { fixture: pick, reasoning } });
       }
       onCreated(r.id);
       onClose();
@@ -77,7 +82,7 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
           <label className="field"><span>Search</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="scenario, title…" /></label>
           <div className="fixture-list" role="radiogroup" aria-label="Observation documents" aria-busy={fixtures === null}>
             {fixtures === null && <p className="muted small" role="status">Loading the bundled scenarios…</p>}
-            {Object.entries(groups).map(([g, list]) => (
+            {groups.map(([g, list]) => (
               <div key={g}>
                 <div className="group-h">{g}</div>
                 {list.map((f) => (
@@ -104,7 +109,7 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
           <option value="rules">Rules (deterministic, no model)</option>
           <option value="auto">Auto (Gemini if a key is configured, else rules)</option>
           <option value="gemini">Gemini (needs GEMINI_API_KEY on the server)</option>
-          <option value="fault">Fault replay (llm-faults.json guardrail drill)</option>
+          <option value="fault">Scenario R — Fault replay (llm-faults.json guardrail drill)</option>
         </select>
       </label>
     </Sheet>
@@ -140,6 +145,7 @@ export default function IncidentList({ onOpen, onOpenGuide, onOpenArch, health, 
       }
       const res = await api("/incidents/replay", {
         method: "POST",
+        timeoutMs: 60000,
         body: { fixture: "corrected/scenario-A.compact.json", reasoning: "rules" },
       });
       toast({ tone: "green", title: `Created ${res.id}`, body: res.title });
@@ -191,7 +197,7 @@ export default function IncidentList({ onOpen, onOpenGuide, onOpenArch, health, 
           <div className={`stat-v ${health?.dependencies?.reasoning?.gemini_key_present ? "tone-text-green" : ""}`}>
             {health?.dependencies?.reasoning?.gemini_key_present ? "Gemini Flash" : "Rules"}
           </div>
-          <div className="stat-h">breaker {health?.dependencies?.reasoning?.breaker || "closed"} · 6-layer CaMeL guard · 11 safety</div>
+          <div className="stat-h">breaker {health?.dependencies?.reasoning?.breaker || "closed"} · 6-layer CaMeL guard · 10 active safety guards</div>
         </div>
         <div className="kpi-tile">
           <div className="stat-l">{tr(lang, "kpiIncidents")}</div>

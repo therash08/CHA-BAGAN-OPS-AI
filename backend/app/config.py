@@ -31,6 +31,9 @@ def merged(cfg: dict, overrides: dict) -> dict:
     if "objective" in slo:
         for svc in out["slo"]["services"].values():
             svc["objective"] = float(slo["objective"])
+    for sname, svals in (slo.get("services") or {}).items():
+        if sname in out["slo"]["services"] and isinstance(svals, dict) and "objective" in svals:
+            out["slo"]["services"][sname]["objective"] = float(svals["objective"])
     if "missing_history" in slo:
         out["slo"]["missing_history"] = slo["missing_history"]
     for rid, enabled in (slo.get("exclusions") or {}).items():

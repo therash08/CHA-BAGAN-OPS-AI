@@ -334,3 +334,89 @@ def test_recompute_all_skips_alert_stream_incidents(svc):
     out = svc.update_slo({"objective": 0.99}, "admin", "admin")
     assert out["overrides"]["objective"] == 0.99
 
+
+def test_w2_hourly_action_budget_is_scoped_per_incident(svc, monkeypatch):
+    """W2: global action count from unrelated incidents must not exhaust a fresh incident's budget."""
+    monkeypatch.setitem(svc.base_cfg["agent"]["budgets"], "max_actions_per_hour", 2)
+    monkeypatch.setitem(svc.base_cfg["agent"].setdefault("autonomy", {}), "default", "L2")
+    monkeypatch.setenv("CHABAGAN_AUTONOMY", "L2")
+    # Simulate 3 already-executed actions across unrelated incident streams
+    for i in range(1, 4):
+        other = svc.replay(A, "alice", "responder", reasoning="rules")
+        cur = svc.load(other["id"])
+        svc._commit(cur, [svc._ev(cur, "action_executed", "worker", "system", {"action_id": f"ACT-OLD-{i}"})])
+    fresh = svc.replay(A, "alice", "responder", reasoning="rules")
+    assert fresh["status"] != "ESCALATED"
+    guards = fresh["plan"]["actions"][0]["safety"]["guards"]
+    budget_guard = next(g for g in guards if g["guard"] == "budget")
+    assert budget_guard["verdict"] == "allow"
+
+
+def test_w5_persisted_db_event_tamper_breaks_proof(svc):
+    """W5: tampering 1 byte in SQLite events table invalidates verification."""
+    from backend.domain.proof import build_decision_proof
+
+    inc = svc.replay(A, "alice", "responder", reasoning="rules")
+    clean = build_decision_proof(svc.get(inc["id"]))
+    assert clean["verification"]["valid"] is True
+
+    # Tamper directly with raw SQLite row for seq=1
+    with svc.store._connect() as conn:
+        row = conn.execute("SELECT data FROM events WHERE stream=? AND seq=1", (inc["id"],)).fetchone()
+        import json
+        d = json.loads(row[0])
+        d["note"] = "tampered-by-attacker"
+        conn.execute("UPDATE events SET data=? WHERE stream=? AND seq=1", (json.dumps(d), inc["id"]))
+        conn.commit()
+
+    bad = build_decision_proof(svc.get(inc["id"]))
+    assert bad["verification"]["valid"] is False
+    assert bad["verification"]["tampered_seq"] == 1
+
+
+def test_w8_w16_w17_agent_ask_operator_spans_and_plan_edit_learning(svc, worker, monkeypatch):
+    """W8/W16/W17: agent spans (stage.collect, llm.call, stage.observe, stage.learn), ask_operator routing,
+    model_evidence_path_validity, and plan-edit learning events."""
+    from backend.domain import agent as ag
+    from backend.domain.learning import calibration
+
+    # Inject a fake ReasoningAdapter via _reasoning monkeypatch so ask_operator routes to NEEDS_REVIEW
+    class AskOpReasoning:
+        name = "mock-gemini"
+        configured = True
+
+        def next_step(self, goal, transcript, context):
+            return ag.ReasoningReply(
+                raw='{"thought":"need confirmation","tool":"ask_operator","args":{"question":"Confirm edge canary weight?"}}',
+                tokens=42,
+                model="mock-gemini",
+                latency_ms=12.0,
+            )
+
+    monkeypatch.setattr(svc, "_reasoning", lambda adapter, cfg: AskOpReasoning())
+    inc_ask = svc.replay(A, "alice", "responder", reasoning="auto")
+    assert inc_ask["status"] == "NEEDS_REVIEW"
+    assert inc_ask["attribution"]["question"] == "Confirm edge canary weight?"
+    assert "rules_check" in inc_ask["attribution"]
+    span_names = {s["name"] for s in svc.tracer.recent(50)}
+    assert {"stage.collect", "llm.call"} <= span_names
+
+    monkeypatch.undo()
+    # Full run with rules + edit_plan + correction + verify -> spans & learning records
+    inc = svc.replay(A, "alice", "responder", reasoning="rules")
+    act = first_action(inc)
+    svc.edit_plan(inc["id"], act["action_id"], {"to_value": "160"}, "alice", "responder", "tune limit")
+    assert any(h["type"] == "learning_recorded" and h["data"].get("kind") == "plan_edit" for h in svc.get(inc["id"])["history"])
+    svc.approve(inc["id"], {"action_id": act["action_id"]}, "carol", "approver")
+    drain(worker)
+    svc.attribution_decision(inc["id"], {"decision": "correct", "change_event": inc["attribution"]["cause"]["change_event"],
+                                         "field": inc["attribution"]["cause"]["field"], "rationale": "r14 check"},
+                             "carol", "approver")
+    all_spans = {s["name"] for s in svc.tracer.recent(100)}
+    assert {"stage.observe", "stage.learn"} <= all_spans
+    assert svc.store.kv_get("plan_edits", [])
+    cal = calibration([svc.get(inc["id"])])
+    assert cal["evidence_path_validity"] == 1.0
+
+
+

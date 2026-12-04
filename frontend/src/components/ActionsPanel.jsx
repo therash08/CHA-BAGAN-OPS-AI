@@ -120,9 +120,9 @@ function ActionCard({ incident, action, act, busy, lang = "en" }) {
             <button className="btn" disabled={busy} onClick={() => act("reject", action)}>{tr(lang, "rejectBtn")}</button>
           </>
         )}
-        {can("execute") && executable && action.type !== "escalate" && (
+        {can("execute") && executable && action.type !== "escalate" && (action.safety?.verdict === "allow" || approved) && (
           <button className="btn" disabled={busy} onClick={() => act("execute", action)}
-            title="Submits the action; the server refuses with a clear reason when approval is missing">{tr(lang, "executeBtn")}</button>
+            title="Submits the action through the safety chain">{tr(lang, "executeBtn")}</button>
         )}
         {can("plan") && ["AWAITING_APPROVAL", "PLANNING", "ESCALATED"].includes(st) && action.to_value != null && (
           <button className="btn plain" disabled={busy} onClick={() => setEditing(true)}>Edit value</button>

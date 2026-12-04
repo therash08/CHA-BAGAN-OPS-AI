@@ -219,11 +219,12 @@ def build_causal_graph(ev: EvidenceSet, attribution: dict, blast: dict, slo: dic
         c_obj = next((x for x in ev.changes if x.change_id == cause_cid and x.effective_at), None)
         cause_eff = iso(c_obj.effective_at) if c_obj else None
 
-    # Test 1: Caller-vs-Callee sidecar isolation
+    # Test 1: Caller-vs-Callee sidecar isolation (verdict derived strictly from observed signals)
     if mech in ("pool_overflow", "active_request_overflow", "outlier_ejection", "pool_queueing"):
         never_reached = (signals.get("joins") or {}).get("never_reached_callee") or []
         dest_5xx = bool(signals.get("destination_5xx"))
         span_evs = [nr["span"] for nr in never_reached[:2]]
+        caller_falsified = (not dest_5xx) and (len(never_reached) > 0 or bool((dist or {}).get("signal")))
         falsification_tests.append({
             "id": "FALSIFY-CALLER-CRASH",
             "hypothesis": f"{caller_name or 'payments-api'} (caller) is broken and needs restart/scale",
@@ -232,31 +233,48 @@ def build_causal_graph(ev: EvidenceSet, attribution: dict, blast: dict, slo: dic
                 f"Failures carry circuit-breaker flags at reporter=source; destination_5xx={dest_5xx}; "
                 f"orphan failed CLIENT spans without callee SERVER span={len(never_reached)}"
             ),
-            "verdict": "FALSIFIED",
+            "verdict": "FALSIFIED" if caller_falsified else "INCONCLUSIVE",
             "discriminator": (dist or {}).get("signal") or "response_flags x reporter",
             "evidence_ids": ((dist or {}).get("evidence", []) + span_evs)[:4],
         })
 
-    # Test 2: Callee crash vs configured mesh limit
+    # Test 2: Callee crash vs configured mesh limit (verdict derived from destination_5xx + distinguishing signal)
     if mech in ("pool_overflow", "active_request_overflow", "rate_limited"):
+        dest_5xx = bool(signals.get("destination_5xx"))
+        dist_sig = (dist or {}).get("signal")
+        callee_falsified = (not dest_5xx) and bool(dist_sig)
         falsification_tests.append({
             "id": "FALSIFY-CALLEE-DOWN",
             "hypothesis": f"{attribution.get('target_service') or 'upstream'} application crashed or saturated its own workers",
             "counterfactual_prediction": "Genuine upstream failure produces 5xx at reporter=destination and unhealthy pod readiness gauges",
-            "observed": f"Mesh limiter/breaker counter active ({(dist or {}).get('signal')}); destination_5xx={bool(signals.get('destination_5xx'))}",
-            "verdict": "FALSIFIED",
-            "discriminator": (dist or {}).get("signal") or "reporter=destination absence",
+            "observed": f"Mesh limiter/breaker counter active ({dist_sig or 'missing'}); destination_5xx={dest_5xx}",
+            "verdict": "FALSIFIED" if callee_falsified else "INCONCLUSIVE",
+            "discriminator": dist_sig or "reporter=destination absence",
             "evidence_ids": (dist or {}).get("evidence", [])[:4],
         })
     elif mech == "upstream_error":
+        dest_5xx = bool(signals.get("destination_5xx"))
         falsification_tests.append({
             "id": "VERIFY-UPSTREAM-APP",
             "hypothesis": f"{attribution.get('target_service') or 'upstream'} itself is failing (mesh config exonerated)",
             "counterfactual_prediction": "Genuine upstream saturation produces 5xx with response_flags='-' at BOTH source and destination reporters",
-            "observed": "destination_5xx=True with '-' flags; mesh pool/ejection counters quiet",
-            "verdict": "VERIFIED",
+            "observed": f"destination_5xx={dest_5xx}; mesh pool/ejection counters quiet",
+            "verdict": "VERIFIED" if dest_5xx else "INCONCLUSIVE",
             "discriminator": "response_flags='-' at reporter=destination",
             "evidence_ids": ev_cited.get("logs", [])[:3] + ev_cited.get("metrics", [])[:2],
+        })
+
+    # Direct causal path verification record when cause is attributed cleanly
+    if att_status == "attributed" and cause.get("target") and mech != "upstream_error":
+        has_ev = bool((ev_cited.get("metrics") or []) and (ev_cited.get("spans") or []))
+        falsification_tests.append({
+            "id": "VERIFY-CAUSAL-PATH",
+            "hypothesis": f"{cause.get('target')} ({cause.get('change_event') or 'runtime'}) drove {mech}",
+            "counterfactual_prediction": "Direct mechanism signal + trace propagation + matching field family align before onset",
+            "observed": f"target={cause.get('target')}, metrics={len(ev_cited.get('metrics') or [])}, spans={len(ev_cited.get('spans') or [])}",
+            "verdict": "VERIFIED" if has_ev else "INCONCLUSIVE",
+            "discriminator": (dist or {}).get("signal") or mech or "causal_mechanism",
+            "evidence_ids": ((ev_cited.get("changes") or [])[:1] + (ev_cited.get("metrics") or [])[:2]),
         })
 
     # Test 3: Recency-vs-mechanism falsification tests
@@ -265,19 +283,24 @@ def build_causal_graph(ev: EvidenceSet, attribution: dict, blast: dict, slo: dic
         cid = r.get("change_event")
         chg_obj = next((c for c in ev.changes if c.change_id == cid), None)
         chg_eff = iso(chg_obj.effective_at) if chg_obj and chg_obj.effective_at else None
-        is_newer = bool(chg_eff and ((cause_eff and chg_eff > cause_eff) or (mech == "none" and not cause_eff)))
-        if is_newer:
+        is_newer = bool(chg_eff and cause_eff and chg_eff > cause_eff)
+        if is_newer or (mech == "none" and cid):
             recency_bias_defeated = True
         falsification_tests.append({
             "id": f"FALSIFY-CHANGE-{i}",
-            "hypothesis": f"Change {cid or 'recent change'} caused the incident" + (" (more recent than root cause!)" if is_newer else ""),
+            "hypothesis": f"Change {cid or 'recent change'} caused the incident" + (" (more recent than root cause!)" if (chg_eff and cause_eff and chg_eff > cause_eff) else ""),
             "counterfactual_prediction": "Causal candidate must match failing mechanism field family, exact object identity, and causal direction prior to onset",
             "observed": r.get("reason") or "ruled out by mechanism/identity check",
-            "verdict": "FALSIFIED",
+            "verdict": "FALSIFIED" if r.get("reason") else "INCONCLUSIVE",
             "discriminator": "mechanism x field_family x exact_object_identity",
-            "newer_than_cause": is_newer,
+            "newer_than_cause": bool(chg_eff and cause_eff and chg_eff > cause_eff),
             "evidence_ids": [r["evidence"]] if r.get("evidence") else [],
         })
+    if att_status == "attributed" and cause_eff and any(
+        (getattr(c, "effective_at", None) and iso(c.effective_at) > cause_eff and c.change_id != cause_cid)
+        for c in getattr(ev, "changes", []) or []
+    ):
+        recency_bias_defeated = True
 
     # Test 4: Dashboard-illusion counterfactual
     exclusions = ind.get("exclusions") or []

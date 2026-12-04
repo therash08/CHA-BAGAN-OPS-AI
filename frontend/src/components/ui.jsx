@@ -289,7 +289,7 @@ export const T = {
     readyRo: "Read-only mode",
     readyBad: "API not ready",
     incidentsTitle: "Incidents",
-    incidentsSub: "Kolapata Pay (BDT) payment rails · bKash / Nagad / card checkout SLO in BST (UTC+6)",
+    incidentsSub: "Kolapata Pay (BDT) payment rails · PataPay / ChayaWallet / card checkout SLO in BST (UTC+6)",
     newInvestigation: "New investigation",
     filterNeedsYou: "Needs you",
     filterOpen: "Open",

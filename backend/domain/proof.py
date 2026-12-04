@@ -24,6 +24,42 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def verify_event_chain(history: list) -> dict:
+    """W5: Verify persisted per-event SHA-256 chain written in SqlStore.append()."""
+    if not history:
+        return {"valid": True, "checked_events": 0, "tampered_seq": None, "head_hash": GENESIS_HASH, "mode": "no_history"}
+    prev = GENESIS_HASH
+    checked = 0
+    for h in history:
+        d = h.get("data") or {}
+        if "_hash" not in d:
+            continue
+        seq = h.get("seq")
+        stored_content = d.get("_content_hash")
+        computed_content = h.get("_computed_content_hash")
+        if computed_content is not None and stored_content != computed_content:
+            return {"valid": False, "checked_events": checked, "tampered_seq": seq, "head_hash": prev,
+                    "reason": f"event seq {seq} content digest mismatch (DB row modified)"}
+        if d.get("_prev_hash") != prev:
+            return {"valid": False, "checked_events": checked, "tampered_seq": seq, "head_hash": prev,
+                    "reason": f"event seq {seq} prev_hash mismatch"}
+        expected_ev = _sha256(
+            f"{prev}|{seq}|{h.get('type')}|{h.get('ts')}|{h.get('actor')}|{h.get('role')}|{stored_content}"
+        )
+        if d.get("_hash") != expected_ev:
+            return {"valid": False, "checked_events": checked, "tampered_seq": seq, "head_hash": prev,
+                    "reason": f"event seq {seq} hash mismatch"}
+        prev = expected_ev
+        checked += 1
+    return {
+        "valid": True,
+        "checked_events": checked,
+        "tampered_seq": None,
+        "head_hash": prev,
+        "mode": "persisted_event_chain" if checked else "summary_digest_only",
+    }
+
+
 def build_decision_proof(inc: dict) -> dict:
     """Build and self-verify a 9-link SHA-256 decision proof ledger from an incident snapshot."""
     ind_root = inc.get("indicator") or {}
@@ -158,6 +194,7 @@ def build_decision_proof(inc: dict) -> dict:
         })
         prev = lhash
 
+    ev_chain = verify_event_chain(inc.get("history") or [])
     proof = {
         "algorithm": "SHA-256",
         "incident_id": inc.get("id"),
@@ -166,8 +203,14 @@ def build_decision_proof(inc: dict) -> dict:
         "populated_links": populated,
         "total_links": len(links),
         "links": links,
+        "event_chain": ev_chain,
     }
-    proof["verification"] = verify_decision_proof(proof)
+    ver_res = verify_decision_proof(proof)
+    if not ev_chain["valid"]:
+        ver_res["valid"] = False
+        ver_res["tampered_seq"] = ev_chain.get("tampered_seq")
+        ver_res["reason"] = ev_chain.get("reason") or "persisted event chain tamper detected"
+    proof["verification"] = ver_res
     return proof
 
 

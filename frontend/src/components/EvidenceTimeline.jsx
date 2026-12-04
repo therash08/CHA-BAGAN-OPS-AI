@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pill, Segmented, fmtTime } from "./ui.jsx";
 
 // One chronological story of the incident: configuration changes, log lines, spans, the
@@ -22,7 +22,7 @@ function sortKey(ts) {
   return Number.isNaN(t) ? Number.MAX_SAFE_INTEGER : t;
 }
 
-export default function EvidenceTimeline({ incident }) {
+export default function EvidenceTimeline({ incident, focusId }) {
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState(null);
   const a = incident.attribution || {};
@@ -66,6 +66,18 @@ export default function EvidenceTimeline({ incident }) {
   const counts = rows.reduce((m, r) => ({ ...m, [r.kind]: (m[r.kind] || 0) + 1 }), {});
   const shown = rows.filter((r) => filter === "all" || r.kind === filter || (filter === "cited" && cited.has(r.id)));
 
+  useEffect(() => {
+    if (!focusId) return;
+    setFilter("all");
+    const match = rows.find((r) => r.id === focusId);
+    if (match) {
+      setOpen(`${match.kind}:${match.id}`);
+      setTimeout(() => {
+        document.getElementById(`ev-row-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    }
+  }, [focusId, rows]);
+
   return (
     <div>
       <div className="row wrap gap">
@@ -87,7 +99,7 @@ export default function EvidenceTimeline({ incident }) {
           const isCause = r.id === causeId;
           const expanded = open === `${r.kind}:${r.id}`;
           return (
-            <li key={`${r.kind}:${r.id}`} className={`tl-row k-${r.kind} ${isCause ? "cause" : ""}`}>
+            <li key={`${r.kind}:${r.id}`} id={`ev-row-${r.id}`} className={`tl-row k-${r.kind} ${isCause ? "cause" : ""} ${focusId === r.id ? "hot" : ""}`}>
               <div className="tl-time mono">{r.ts ? fmtTime(r.ts, r.live).replace(" BST", "") : "—"}</div>
               <div className="tl-rail" aria-hidden="true"><span className={`tl-dot tone-${k.tone}`} /></div>
               <div className="tl-body">

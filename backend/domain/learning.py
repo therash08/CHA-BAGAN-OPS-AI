@@ -16,6 +16,7 @@ def calibration(incidents: list) -> dict:
     reviewed = confirmed = corrected = 0
     abst_reviewed = abst_ok = 0
     cited = valid = 0
+    model_cited = model_valid = 0
     by_adapter: dict = {}
     for inc in incidents:
         a = inc.get("attribution") or {}
@@ -25,8 +26,13 @@ def calibration(incidents: list) -> dict:
         ids = [x for k in ("metrics", "logs", "spans", "changes") for x in (a.get("evidence") or {}).get(k, [])]
         resolvable = a.get("resolvable_ids")
         if resolvable is not None:      # no fallback: without a real resolution index we count nothing,
+            rset = set(resolvable)
             cited += len(ids)           # rather than treat every citation as trivially valid (judge finding P1)
-            valid += sum(1 for x in ids if x in set(resolvable))
+            valid += sum(1 for x in ids if x in rset)
+            mc = a.get("model_cited_ids") or []
+            if mc:
+                model_cited += len(mc)
+                model_valid += sum(1 for x in mc if x in rset)
         if a.get("status") == "attributed" and dec.get("kind") in ("confirmed", "corrected"):
             reviewed += 1
             row["reviewed"] += 1
@@ -43,6 +49,7 @@ def calibration(incidents: list) -> dict:
             "confirmed": confirmed, "corrected": corrected,
             "correct_abstention_rate": rate(abst_ok, abst_reviewed), "abstentions_reviewed": abst_reviewed,
             "evidence_path_validity": rate(valid, cited), "evidence_cited": cited,
+            "model_evidence_path_validity": rate(model_valid, model_cited), "model_evidence_cited": model_cited,
             "by_adapter": {k: dict(v, precision=rate(v["confirmed"], v["reviewed"])) for k, v in by_adapter.items()},
             "method": "measured from operator decisions recorded in history; no self-reported model confidence is used",
             "label": "Measured (on the incidents in this database only; ground truth for I-Q is held by the organisers)"}

@@ -345,7 +345,10 @@ def run_chain(ctx: GuardContext, order: list) -> dict:
     approved = bool(ctx.approval)
     if final == APPROVAL and approved:
         final = ALLOW
-    blocking = [v.as_dict() for v in verdicts if v.verdict == REFUSE or (v.verdict == APPROVAL and not approved)]
+    blocking = sorted(
+        [v.as_dict() for v in verdicts if v.verdict == REFUSE or (v.verdict == APPROVAL and not approved)],
+        key=lambda b: 0 if b["verdict"] == REFUSE else 1,
+    )
     return {"verdict": final, "requires_approval": worst.verdict == APPROVAL, "approved": approved,
             "guards": [v.as_dict() for v in verdicts], "blocking": blocking,
             "summary": "; ".join(f"{b['guard']}: {b['reason']}" for b in blocking) or "all guards allow"}

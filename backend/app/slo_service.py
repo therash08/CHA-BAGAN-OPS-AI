@@ -23,8 +23,11 @@ from backend.domain.slo import (
 )
 
 
-def service_objective(slo_cfg: dict) -> tuple[str, dict]:
-    name, svc = next(iter(slo_cfg["services"].items()))
+def service_objective(slo_cfg: dict, service_name: Optional[str] = None) -> tuple[str, dict]:
+    services = slo_cfg["services"]
+    if service_name and service_name in services:
+        return service_name, services[service_name]
+    name, svc = next(iter(services.items()))
     return name, svc
 
 
@@ -80,7 +83,7 @@ def compute_slo(bundle: TelemetryBundle, slo_cfg: dict, telemetry=None, consumed
 
 # --------------------------------------------------------------------------- Part I (5-minute window)
 def _window_slo(bundle: TelemetryBundle, cfg: dict, telemetry, consumed_before: float) -> dict:
-    service, svc = service_objective(cfg)
+    service, svc = service_objective(cfg, (bundle.context or {}).get("service"))
     objective = float(svc["objective"])
     rules = build_rules(cfg.get("exclusions", []))
     ind = compute_indicator(bundle.requests, rules, objective)
@@ -147,7 +150,7 @@ def _statement(d: dict, ladder: list, projection: Optional[dict], policy: str) -
 
 # --------------------------------------------------------------------------- Part II (72 h counters)
 def _counter_slo(bundle: TelemetryBundle, cfg: dict) -> dict:
-    service, svc = service_objective(cfg)
+    service, svc = service_objective(cfg, (bundle.context or {}).get("service"))
     objective = float(svc["objective"])
     tiers = build_ladder(cfg["burn_rate_ladder"])
     sli, resets, series_ids = slo72.availability_sli(bundle.counters, cfg["counters_sli"])
@@ -238,6 +241,23 @@ def _counter_slo(bundle: TelemetryBundle, cfg: dict) -> dict:
         r = sli.rate_at(i)
         burn_series.append({"at": iso(slo72.sli_time(sli, i)), "error_rate": r,
                             "burn": None if r is None else r / (1 - objective)})
+    peak_window = None
+    max_win_req = -1.0
+    step_s = max(1, int(getattr(sli, "step", 60)))
+    for i in range(5, sli.n + 1, 5):
+        wg, wb, wcov = sli.window(i, 5)
+        wt = wg + wb
+        if wcov > 0 and wt > max_win_req:
+            max_win_req = wt
+            wrate = (wb / wt) if wt > 0 else 0.0
+            peak_window = {
+                "at": iso(slo72.sli_time(sli, i)),
+                "requests": int(round(wt)),
+                "errors": int(round(wb)),
+                "rps": round(wt / (5 * step_s), 2),
+                "error_rate": round(wrate, 6),
+                "burn": round(wrate / (1 - objective), 2) if (1 - objective) > 0 else 0.0,
+            }
     ind = {"path": "counters", "objective": objective, "total": g5 + b5, "errors": b5,
            "error_rate": (b5 / (g5 + b5)) if (g5 + b5) else None, "burn": burn5, "coverage_5m": cov5,
            "total_1h": g60 + b60, "errors_1h": b60, "burn_1h": sli.burn(end, 60, objective).burn,
@@ -262,7 +282,7 @@ def _counter_slo(bundle: TelemetryBundle, cfg: dict) -> dict:
         "budgeting": {"last_24h": budget_consumed, "last_72h": consumed_72h,
                       "method": svc.get("budgeting_method", "occurrences")},
         "budget": budget_obj,
-        "burn_series": burn_series, "series": series_ids[:50], "statement": statement,
+        "burn_series": burn_series, "peak_window": peak_window, "series": series_ids[:50], "statement": statement,
         "exports": {"openslo": slo72.export_openslo(service, objective, int(svc.get("window_days", 30)), cfg["counters_sli"]["good"],
                                                     cfg["counters_sli"]["bad"], svc.get("budgeting_method", "occurrences")),
                     "prometheus_rules": slo72.export_prometheus_rules(service, objective, tiers, cfg["counters_sli"]["good"],

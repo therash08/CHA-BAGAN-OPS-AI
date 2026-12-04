@@ -12,17 +12,12 @@ Status vocabulary (used exactly):
 
 Evidence labels (14D): *implemented*, *simulated*, *measured*, *proposed*.
 
-Last verified run: **2026-12-04**.
+Last verified run: **2026-12-05**.
 
-- Python 3.13.18, PostgreSQL 16.15, nginx (Ubuntu 24.04), Node 22.
-- Tests: `pytest` gave **128 passed, 7 skipped** (SQLite). The PostgreSQL integration suite gave **36 passed**.
-- An independent judge review (dated 2026-12-04, kept in the team's records, not in this tree) found four
-  confirmed defects, each verified against this code and fixed with a regression test in commits after
-  `c2f1a4c`: the error-budget ledger double-charging a repeated replay (R1), the dashboard page alert
-  firing on the raw single-window burn instead of the two-window ladder (R13/14B), the worker executing
-  a dispatch on a stale safety decision with non-atomic completion (R5/14A), and the evidence-path
-  calibration metric reading 100% unconditionally because its resolution index was never populated (R14).
-  See "Independent judge review" below for the full list of fixed and still-open findings.
+- Python 3.12 / 3.13 (`requirements.txt`), SQLite + PostgreSQL 16.15 (local Linux integration), Node 22.
+- Tests: `pytest` gave **155 passed, 7 skipped, 0 failed** (`100.41s`, SQLite across unit, integration, chaos, API, live-adapter contracts, acceptance A–R, variants, and CAUSAL-SHIELD v2.0). The prior Linux PostgreSQL 16 integration suite gave **36 passed**.
+- Note on archived sprint logs: session tracking docs from earlier development were moved to `docs/internal/`.
+- Hardening completed after initial review (`W1–W20` & `P1/P2` follow-ups): scoped `max_actions_per_hour` per incident stream (`sql.py::count_events`), persisted per-event DB SHA-256 hash chain verified by `verify_event_chain()`, made counterfactual digital twin parameters config-driven (`config/safety.yaml::twin` without a forced `1.25` floor), derived causal falsification verdicts directly from observed signals (`causal.py`), added `504 UT` `deadline_exceeded` + unknown-entity `NEEDS_REVIEW` + per-service `PUT /slo` + `peak_window` evaluation + optional `CHABAGAN_API_TOKEN` & remote GitHub PR hook, and added `tests/integration/test_chaos.py`.
 
 ## Summary
 
@@ -42,7 +37,7 @@ Last verified run: **2026-12-04**.
 | R3 | Blast radius from the dependency graph. Internal amplification is kept apart from user-visible impact (D: 3× retries). Severity follows from these (E: single pod, SEV-2) | `domain/blast.py` | `test_E_single_pod_is_sev2_and_service_not_blamed`, indicator tests for D | **VERIFIED** |
 | R4 | Ordered recovery ladder. Every action is classified by the safety chain, and each refusal names its guard | `domain/safety.py`, `config/safety.yaml` | `test_F_recent_human_change_needs_approval`, `test_G_controller_contention_escalates`, `test_three_distinct_conflicts` | **VERIFIED** |
 | R5 | Execute through outbox → worker. Idempotency key (one effect, several records). Reversible (Git saga with compensation). Everything recorded | `adapters/store/sql.py`, `app/worker.py`, `adapters/remediation/` | `test_idempotent_replay_returns_original_and_one_effect`, `test_concurrent_duplicate_submissions_produce_one_effect`, `test_saga_failure_compensates_and_leaves_no_branch`, kill drill (TEST_EVIDENCE §4) | **VERIFIED** |
-| R6 | Chain proven under injected failure. Closing needs verification (409 `VERIFICATION_REQUIRED`) and is a human act | `domain/lifecycle.py`, `domain/verification.py` | `test_full_lifecycle_A_with_real_git_pr`, `test_close_before_verification_is_refused`, `test_closure_before_verification_409`, H escalation | **VERIFIED** |
+| R6 | Chain proven under injected failure. Closing needs verification (409 `VERIFICATION_REQUIRED`) and is a human act | `domain/lifecycle.py`, `domain/verification.py` | `test_full_lifecycle_A_with_real_git_pr`, `test_close_before_verification_is_refused`, `tests/integration/test_api.py::test_closure_before_verification_409`, H escalation | **VERIFIED** |
 
 ## R7–R17
 

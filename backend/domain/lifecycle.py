@@ -8,6 +8,8 @@ stored record, so prior history is never lost or rewritten.
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -206,8 +208,12 @@ class Incident:
             self.injections = self.injections + [d]
         elif t == "recurrence_linked":
             self.links.append(d)
+        raw_clean = {k: v for k, v in (d or {}).items() if k not in ("_prev_hash", "_hash", "_content_hash")}
+        computed_content_hash = hashlib.sha256(
+            json.dumps(raw_clean, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        ).hexdigest()
         self.history.append({k: ev.get(k) for k in ("seq", "type", "ts", "actor", "role", "from_status", "to_status")}
-                            | {"note": ev.get("note", ""), "data": _brief(d)})
+                            | {"note": ev.get("note", ""), "data": _brief(d), "_computed_content_hash": computed_content_hash})
         return self
 
     @classmethod

@@ -13,7 +13,7 @@
 | **Domain Core Purity** | **0** framework / DB / HTTP / LLM SDK imports | Static AST test on `backend/domain/` |
 | **Control Loop** | **5 Planes** (Observe → Falsify → Twin → Shield → Proof) | 8-stage `IncidentService` pipeline |
 | **Hard Security Boundary** | **6 Guardrail Layers** + CaMeL Taint Lattice (EN & বাংলা) | `guardrails.py` + `provenance.py` outside model |
-| **Code Safety Chain** | **11 Safety Guards** including `counterfactual_twin` | `safety.py::run_chain` before dispatch |
+| **Code Safety Chain** | **10 active guards** in `config/safety.yaml` (+ `budget` = 11 guard classes) incl. `counterfactual_twin` | `safety.py::run_chain` before dispatch |
 | **Audit & Verification** | **9-Link SHA-256 Proof** + **Wilson 95%** traffic bound | `/incidents/{id}/proof` · 1-byte tamper test |
 
 ---
@@ -38,7 +38,7 @@ Recent peer-reviewed and systems research exposes **structural failure modes** i
 | Reference Paper / Benchmark | Documented Failure Mode in SOTA Systems | CAUSAL-SHIELD v2.0 Architectural Innovation | Where Implemented |
 |---|---|---|---|
 | **OpenRCA** (2025) & **AIOpsLab** (Microsoft Research, `arXiv:2501.06706`, 2025) | **Symptom-as-Cause & Recency Bias:** frontier LLMs blame the loudest calling service or the newest timestamped commit rather than tracing upstream mechanisms, and fabricate guesses on incomplete telemetry. | **5-Layer Structural Causal Mechanism Graph & Adversarial Falsification Engine:** tests competing hypotheses (`FALSIFY-CALLER-CRASH`, `FALSIFY-CALLEE-DOWN`, `FALSIFY-CHANGE-*`, `FALSIFY-RAW-DASHBOARD`, `CHECK-OBSERVABILITY-COMPLETENESS`), records `recency_bias_defeated`, and enforces selective abstention (`INCONCLUSIVE`). | [`backend/domain/causal.py`](../backend/domain/causal.py) · `build_causal_graph()` |
-| **Metastable Failures in Distributed Systems** (Bronson et al., HotOS '21) & **Metastable Failures in the Wild** (Huang et al., OSDI '22) & **SREGym** (2026) | **Blind Execution & Oscillation Loops:** agents re-revert already-removed causes during retry storms (R₀ > 1) or patch live clusters out-of-band without forecasting GitOps controller contention or peak-load cliffs. | **15-Min Pre-Execution Counterfactual Digital Twin + 11th Safety Guard:** simulates `do(action)` vs `do(nothing)`, predicts Argo CD flaps (`controller_flap`), Flux reconcile regressions (`silent_regression`), metastable R₀ & minimum load-shed %, and **Little's Law (L = λ × W) Peak-Load Cliffs**; blocks unsafe paths via `CounterfactualRiskGuard`. | [`backend/domain/twin.py`](../backend/domain/twin.py) · `simulate_counterfactuals()`<br>[`backend/domain/safety.py`](../backend/domain/safety.py) · `CounterfactualRiskGuard` |
+| **Metastable Failures in Distributed Systems** (Bronson et al., HotOS '21) & **Metastable Failures in the Wild** (Huang et al., OSDI '22) & **SREGym** (2026) | **Blind Execution & Oscillation Loops:** agents re-revert already-removed causes during retry storms (R₀ > 1) or patch live clusters out-of-band without forecasting GitOps controller contention or peak-load cliffs. | **15-Min Pre-Execution Counterfactual Digital Twin + Counterfactual Guard:** config-driven heuristic simulation of `do(action)` vs `do(nothing)`, predicts Argo CD flaps (`controller_flap`), Flux reconcile regressions (`silent_regression`), metastable R₀ & minimum load-shed %, and **Little's Law (L = λ × W) Peak-Load Cliffs**; blocks unsafe paths via `CounterfactualRiskGuard`. | [`backend/domain/twin.py`](../backend/domain/twin.py) · `simulate_counterfactuals()`<br>[`backend/domain/safety.py`](../backend/domain/safety.py) · `CounterfactualRiskGuard` |
 | **CaMeL: Defeating Prompt Injections by Design** (Debenedetti et al., Google DeepMind / ETH Zurich, `arXiv:2503.18813`, 2025) | **Unbounded Control/Data Mixing:** regex prompt filters miss novel indirect prompt-injection phrasings embedded in logs, commits, or span tags once untrusted text enters tool-argument synthesis. | **Capability-Taint Provenance Gate (6th Guardrail Layer):** partitions data channels into `TRUSTED_CONFIG`, `VERIFIED_STRUCTURED`, `TRUSTED_OPERATOR`, and `UNTRUSTED_TELEMETRY_TEXT`; blocks wildcard targets and rejects write parameters lacking structured change-history provenance in both English & বাংলা + NFKC/leetspeak normalization. | [`backend/domain/provenance.py`](../backend/domain/provenance.py) · `verify_proposal_provenance()`<br>[`backend/domain/guardrails.py`](../backend/domain/guardrails.py) |
 | **Chimera** (Neuro-Symbolic-Causal Agents, 2025) | **Unverifiable Post-Incident Trails:** unconstrained LLM reasoning lacks an independently checkable link between raw observations, safety verdicts, human approval, and final closure. | **Cryptographic 9-Link SHA-256 Decision Proof Ledger:** chains canonical hashes across all 9 decision stages from observation intake to human closure with 1-byte tamper detection (`verify_decision_proof`). | [`backend/domain/proof.py`](../backend/domain/proof.py) · `/incidents/{id}/proof` |
 | **Statistical Verification & Burn-Rate Alerting** (Wilson, JASA 1927; Google SRE Workbook, 2018) | **Premature Green Closure & Alert Fatigue:** calling a fix verified after 100 quiet requests hides ongoing tail risk; single 5m windows page on transient noise. | **One-Sided 95% Wilson Binomial Upper Bound + Multi-Window Burn Ladder:** keeps incidents `VERIFYING` as `insufficient_traffic` when sample size `n < ⌈z²(1 − α) / α⌉`, and requires sustained `long ∧ short` burn across 4 tiers. | [`backend/domain/verification.py`](../backend/domain/verification.py) · [`backend/domain/slo.py`](../backend/domain/slo.py) |
@@ -74,9 +74,9 @@ flowchart TB
     TWIN --> LIT
   end
 
-  subgraph P4["Plane 4 · CaMeL Taint Isolation & 11-Guard Safety"]
+  subgraph P4["Plane 4 · CaMeL Taint Isolation & Safety Chain"]
     GR["6 Guardrail Layers (Code Outside LLM)<br/>Input(NFKC/BN) · Output · Tool · Policy · Budget · Provenance"]:::p4
-    SAF["11-Guard Chain of Responsibility<br/>human_recency ... counterfactual_twin ... approval"]:::p4
+    SAF["Safety Chain (10 active + budget = 11 classes)<br/>human_recency ... counterfactual_twin ... approval"]:::p4
     GR --> SAF
   end
 
@@ -127,7 +127,7 @@ C4Container
     Container(lb, "Load balancer", "nginx", "Round-robin over api-1/api-2; passive health; SSE passthrough")
     Container(api1, "API instance 1", "FastAPI / uvicorn", "IncidentCommand driving port; /readyz, /metrics, /proof, /twin, /architecture/resilience")
     Container(api2, "API instance 2", "FastAPI / uvicorn", "Identical, stateless")
-    Container(worker, "Worker", "Python", "Claims outbox items with lease; re-runs 11-guard safety chain before dispatch; executes Saga; verifies via Wilson 95%")
+    Container(worker, "Worker", "Python", "Claims outbox items with lease; re-runs safety chain before dispatch; executes Saga; verifies via Wilson 95%")
     ContainerDb(db, "State store", "PostgreSQL 16 (SQLite single-host)", "Event store, incident projection, idempotency keys, transactional outbox, kv")
     Container(bus, "DomainEventBus + Telemetry", "In-process Pub/Sub + OTLP", "Delivers events to Metrics, OtlpLogBuffer (/v1/logs), Tracer (/v1/traces), and Notifier")
     Container(gitrepo, "GitOps workspace", "git (or isolated branch copy)", "Real commits under var/gitops-repo, or simulated per-branch dirs (prs/branches/) when no git binary exists")
@@ -178,7 +178,7 @@ flowchart LR
     TWN["twin.py<br/>15m counterfactual + R0 + Little's Law"]:::dom
     PRV["provenance.py<br/>CaMeL taint lattice gate"]:::dom
     PRF["proof.py<br/>9-link SHA-256 ledger"]:::dom
-    SAF["safety.py<br/>11-guard Chain of Responsibility"]:::dom
+    SAF["safety.py<br/>Safety Chain (11 classes / 10 active)"]:::dom
     GR["guardrails.py<br/>5+1 layers outside model"]:::dom
     AG["agent.py<br/>bounded loop"]:::dom
     LC["lifecycle.py<br/>State machine + Event Sourcing"]:::dom
@@ -225,7 +225,7 @@ flowchart LR
   M["1. Measure<br/>SLI, exclusions, ladder"]:::sObs --> C["2. Correlate<br/>PromQL/LogQL/TraceQL, joins"]:::sObs
   C --> A["3. Attribute & Falsify<br/>Mechanism, 5-layer DAG, rule out"]:::sCau
   A --> T["3b. Digital Twin<br/>15m Forecast, R0, Little's Law"]:::sTwn
-  T --> D["4. Decide<br/>Recovery ladder + 11 Safety Guards"]:::sSaf
+  T --> D["4. Decide<br/>Recovery ladder + Safety Chain"]:::sSaf
   D --> X["5. Act<br/>Outbox → Worker → Git Saga"]:::sSaf
   X --> V["6. Verify<br/>Cause vs Symptom + Wilson 95%"]:::sVer
   V --> CL["7. Close<br/>Human only + SHA-256 Proof"]:::sVer
@@ -304,8 +304,8 @@ Guardrails live strictly in Python code outside any model ([`guardrails.py`](../
 | **5. Budget** | Enforces `max_agent_steps`, `max_tool_calls`, `max_tokens`, `max_wall_clock_seconds`, `max_identical_plans`, `max_consecutive_rejections`. |
 | **6. Provenance (CaMeL)** | Rejects wildcard/mass targets and blocks any write parameter traceable only to `UNTRUSTED_TELEMETRY_TEXT` rather than `VERIFIED_STRUCTURED` change history. |
 
-**11-Guard Chain of Responsibility (`config/safety.yaml`):**  
-`human_recency` → `emergency` → `target_value` → `self_heal` → `sync_window` → **`counterfactual_twin`** → `idempotency` → `blast_radius` → `autonomy` → `budget` → `approval`.
+**Safety Chain of Responsibility (`config/safety.yaml`, 10 active in chain + `budget` guard class = 11 total):**  
+Active chain: `human_recency` → `emergency` → `target_value` → `self_heal` → `sync_window` → **`counterfactual_twin`** → `idempotency` → `blast_radius` → `autonomy` → `approval` (with `budget` evaluated in `BudgetGuard` / `run_chain`).
 
 ---
 
@@ -315,7 +315,7 @@ Guardrails live strictly in Python code outside any model ([`guardrails.py`](../
 |---|---|---|---|
 | **Pipes and Filters** | Eight-stage chain | `app/service.py::_pipeline`, `stage_completed` events | **Verified** |
 | **Strategy + Specification** | Exclusions, budgeting, ladder, autonomy | `domain/slo.py`, `domain/slo72.py`, `config/*.yaml` | **Verified** |
-| **Chain of Responsibility** | Safety gate (11 guards) | `domain/safety.py::run_chain` | **Verified** |
+| **Chain of Responsibility** | Safety gate (10 active + `budget` = 11 classes) | `domain/safety.py::run_chain` | **Verified** |
 | **State** | Section 9 lifecycle | `domain/lifecycle.py` | **Verified** |
 | **Command + Saga** | Idempotent actions & Git PR revert | `adapters/remediation/gitpr.py` (real `git` + isolated simulated fallback) | **Verified** |
 | **Transactional Outbox** | Action dispatch & lease claim | `adapters/store/sql.py::append(..., outbox=...)` | **Verified** |

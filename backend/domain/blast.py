@@ -131,7 +131,10 @@ def severity(indicator: dict, ladder: list, projection: Optional[dict], blast: d
                                   f"fires in {projection['seconds_from_now']} s if sustained "
                                   f"(missing long-window history: {projection['assumption'].replace('_', ' ')}; policy: within {within} min)")
     elif burn >= min_burn:
-        level, reason = "SEV-2", f"user-visible burn {burn:.1f}x below every page threshold"
+        short_high = any((t.get("short") or {}).get("burn", 0) >= t.get("threshold", 999) for t in ladder)
+        level = "SEV-2"
+        reason = (f"short-window burn {burn:.1f}x; long-window unobserved or below page threshold"
+                  if short_high else f"user-visible burn {burn:.1f}x below every page threshold")
     else:
         level, reason = "SEV-3", f"user-visible burn {burn:.2f}x: no budget burn"
     out = {"impact_severity": level, "severity": level, "reason": reason,

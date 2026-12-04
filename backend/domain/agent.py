@@ -9,6 +9,7 @@ decisions, duration and tokens.
 from __future__ import annotations
 
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Protocol
 
@@ -67,7 +68,8 @@ def _summ(result: Any, n: int = 400) -> str:
 
 def run_agent(goal: str, reasoning: ReasoningPort, tools: ToolBox, cfg: dict, autonomy: Callable[[], str],
               kill_switch: Callable[[], bool], taken_over: Callable[[], Optional[str]], record: Callable[[dict], None],
-              context: dict, clock: Callable[[], float] = time.monotonic) -> AgentRun:
+              context: dict, clock: Callable[[], float] = time.monotonic,
+              span_cb: Optional[Callable[[str, dict], Any]] = None) -> AgentRun:
     budgets = cfg.get("budgets", {})
     allow = set(cfg.get("tools", {}).get("read", [])) | set(cfg.get("tools", {}).get("propose", [])) | \
         set(cfg.get("tools", {}).get("write", [])) | {"query_traces"}
@@ -95,7 +97,8 @@ def run_agent(goal: str, reasoning: ReasoningPort, tools: ToolBox, cfg: dict, au
         step_rec = {"step": budget.steps, "goal": goal, "autonomy": "L0" if killed else level,
                     "input_digest": digest(goal, transcript[-6:], n=12), "guardrails": []}
         try:
-            reply = reasoning.next_step(goal, transcript, context)
+            with (span_cb("llm.call", {"step": budget.steps, "adapter": getattr(reasoning, "name", "?")}) if span_cb else nullcontext()):
+                reply = reasoning.next_step(goal, transcript, context)
         except Exception as exc:  # the adapter failed: preserve input, mark for manual review
             run.status, run.ai_status = "ai_failed", "failed"
             run.summary = f"reasoning adapter failed: {type(exc).__name__}: {exc}"

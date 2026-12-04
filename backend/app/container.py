@@ -21,7 +21,14 @@ from backend.app.service import IncidentService
 
 class Container:
     def __init__(self, database_url: str = None, instance: str = None, var_dir: Path = None, fixtures_dir: Path = None):
-        self.instance = instance or os.environ.get("CHABAGAN_INSTANCE", "api-1")
+        if instance:
+            self.instance = instance
+        elif os.environ.get("CHABAGAN_INSTANCE"):
+            self.instance = os.environ["CHABAGAN_INSTANCE"]
+        elif os.environ.get("VERCEL"):
+            self.instance = f"vercel-{os.environ.get('VERCEL_REGION', 'fn')}-{os.getpid()}"
+        else:
+            self.instance = "api-1"
         default_var = Path(tempfile.gettempdir()) / "chabagan-var" if os.environ.get("VERCEL") else ROOT / "var"
         self.var = Path(var_dir or os.environ.get("CHABAGAN_VAR_DIR", default_var))
         try:
