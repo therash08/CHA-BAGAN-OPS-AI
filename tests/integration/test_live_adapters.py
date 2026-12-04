@@ -86,3 +86,6 @@ def test_unreachable_live_primary_fails_over_to_secondary(svc, monkeypatch):
     inc = svc.replay("corrected/scenario-A.compact.json", "alice", "responder", reasoning="rules")
     assert inc["status"] == "AWAITING_APPROVAL"                            # the fixture secondary served it
     assert inc["attribution"]["status"] == "attributed"
+    queries = inc["attribution"]["evidence_view"]["queries"]
+    assert {q["tool"] for q in queries} >= {"query_metrics", "query_logs", "query_traces", "list_changes"}
+    assert not any("retry budget exhausted" in (q["error"] or "") for q in queries)

@@ -173,7 +173,7 @@ FRAMEWORKS = {"fastapi", "starlette", "uvicorn", "sqlalchemy", "psycopg", "sqlit
 def test_domain_imports_no_frameworks_or_adapters():
     bad = []
     for f in (ROOT / "backend" / "domain").glob("*.py"):
-        tree = ast.parse(f.read_text())
+        tree = ast.parse(f.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
                 [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
@@ -181,13 +181,13 @@ def test_domain_imports_no_frameworks_or_adapters():
     assert not bad, bad
 
 
+
 def test_no_scenario_ids_hard_coded_in_platform_code():
     import re
     pat = re.compile(r"""["'](a41f9c2|f3e8d21|c0ffe42|e19b7d3|scenario-[A-R])["']""")
-    hits = [(p.name, m.group(0)) for p in (ROOT / "backend").rglob("*.py") for m in pat.finditer(p.read_text())]
+    hits = [(p.name, m.group(0)) for p in (ROOT / "backend").rglob("*.py") for m in pat.finditer(p.read_text(encoding="utf-8"))]
     assert not hits, hits
-
-
+    
 def test_r7_pipeline_faults_detect_all_four_conditions():
     from datetime import datetime, timezone
 

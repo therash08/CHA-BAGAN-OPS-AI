@@ -46,7 +46,7 @@ def main() -> None:
 
     rows, sli_checked, sli_ok, attr_checked, attr_ok, stable = [], 0, 0, 0, 0, 0
     falsified_total = recency_defeated = meta_detected = taint_ok = proof_ok = 0
-    with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d1, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d2:
         a, b = Container(var_dir=Path(d1)), Container(var_dir=Path(d2))
         for cid, fixture, exp in jobs:
             try:
