@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useState } from "react";
 import { api, getIdentity } from "./api.js";
 import AIGuide from "./components/AIGuide.jsx";
+import ArchitectureView from "./components/ArchitectureView.jsx";
 import IncidentDetail from "./components/IncidentDetail.jsx";
 import IncidentList from "./components/IncidentList.jsx";
 import Platform from "./components/Platform.jsx";
@@ -33,7 +34,7 @@ class ErrorBoundary extends Component {
   }
 }
 
-// Routes live in the hash so the app works behind any static server: #/incidents, #/guide, #/platform, #/settings
+// Routes live in the hash so the app works behind any static server: #/incidents, #/architecture, #/guide, #/platform, #/settings
 
 function parse() {
   const h = window.location.hash.replace(/^#\/?/, "");
@@ -43,6 +44,7 @@ function parse() {
 
 const NAV = [
   { id: "incidents", key: "navIncidents", shortKey: "navShortIncidents", icon: "M4 6h16M4 12h16M4 18h10" },
+  { id: "architecture", key: "navArch", shortKey: "navShortArch", icon: "M12 2L3 7l9 5 9-5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5" },
   { id: "guide", key: "navGuide", shortKey: "navShortGuide", icon: "M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" },
   { id: "platform", key: "navPlatform", shortKey: "navShortPlatform", icon: "M4 19V9m6 10V5m6 14v-7m4 7H2" },
   { id: "settings", key: "navSettings", shortKey: "navShortSettings", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" },
@@ -122,8 +124,9 @@ export default function App() {
       </aside>
       <main id="main" className="main" tabIndex={-1}>
         <ErrorBoundary>
-          {route.page === "incidents" && !route.id && <IncidentList onOpen={(id) => go("incidents", id)} onOpenGuide={() => go("guide")} health={health} toast={toast} reloadKey={who.role} />}
+          {route.page === "incidents" && !route.id && <IncidentList onOpen={(id) => go("incidents", id)} onOpenGuide={() => go("guide")} onOpenArch={() => go("architecture")} health={health} toast={toast} reloadKey={who.role} />}
           {route.page === "incidents" && route.id && <IncidentDetail id={route.id} services={services} onBack={() => go("incidents")} toast={toast} key={`${route.id}-${who.role}`} />}
+          {route.page === "architecture" && <ArchitectureView onGo={go} toast={toast} health={health} />}
           {route.page === "guide" && <AIGuide onGo={go} toast={toast} />}
           {route.page === "platform" && <Platform toast={toast} />}
           {route.page === "settings" && <Settings toast={toast} onIdentity={setWho} />}

@@ -65,6 +65,11 @@ function CausalDAG({ graph }) {
   return (
     <div className="guide-canvas-wrap">
       <svg className="guide-svg" viewBox={`0 0 920 ${svgH}`} role="img" aria-label="Structural causal DAG">
+        <defs>
+          <marker id="dag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="currentColor" opacity="0.55" />
+          </marker>
+        </defs>
         {[
           { x: 96, t: "Changes" },
           { x: 276, t: "Control Plane" },
@@ -72,7 +77,10 @@ function CausalDAG({ graph }) {
           { x: 640, t: "Signals" },
           { x: 820, t: "Edge SLI" },
         ].map((h) => (
-          <text key={h.t} x={h.x} y={18} textAnchor="middle" className="gn-s">{h.t}</text>
+          <g key={h.t}>
+            <rect x={h.x - 54} y={4} width="108" height="20" rx="10" fill="var(--fill)" />
+            <text x={h.x} y={18} textAnchor="middle" className="gn-s" style={{ fontWeight: 600 }}>{h.t}</text>
+          </g>
         ))}
         {edges.map((e, i) => {
           const a = pos[e.from];
@@ -80,7 +88,7 @@ function CausalDAG({ graph }) {
           if (!a || !b) return null;
           const x1 = a.x + 144;
           const y1 = a.y + 20;
-          const x2 = b.x;
+          const x2 = b.x - 3;
           const y2 = b.y + 20;
           const cx = Math.round((x1 + x2) / 2);
           const cls =
@@ -91,7 +99,7 @@ function CausalDAG({ graph }) {
                 : e.kind === "leading_indicator" || e.kind === "latent_path"
                   ? "guide-edge active"
                   : "guide-edge";
-          return <path key={i} d={`M${x1} ${y1} C${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`} className={cls} />;
+          return <path key={i} d={`M${x1} ${y1} C${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`} className={cls} markerEnd="url(#dag-arrow)" />;
         })}
         {nodes.map((n) => {
           const p = pos[n.id];
@@ -300,7 +308,12 @@ export default function CausalShieldPanel({ incident, toast }) {
               <thead><tr><th>Action</th><th>Mode</th><th>Predicted Outcome</th><th className="num">15m Burn</th><th className="num">Budget Saved</th></tr></thead>
               <tbody>
                 {actions.map((a) => (
-                  <tr key={a.action_id} className={a.oscillation_detected || a.silent_regression_at_min ? "hot" : ""}>
+                  <tr
+                    key={a.action_id}
+                    className={`${a.oscillation_detected || a.silent_regression_at_min ? "hot" : ""} ${focusId === a.action_id ? "arch-row-focus" : ""}`}
+                    onMouseEnter={() => setFocusId(a.action_id)}
+                    onMouseLeave={() => setFocusId(null)}
+                  >
                     <td className="mono">{a.type}</td>
                     <td className="small">{a.mode}</td>
                     <td><Pill tone={OUTCOME_TONE[a.predicted_outcome] || "gray"}>{a.predicted_outcome.replaceAll("_", " ")}</Pill></td>

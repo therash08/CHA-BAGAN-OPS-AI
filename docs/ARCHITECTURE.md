@@ -3,7 +3,18 @@
 > **System:** CHA-BAGAN OPS AI (`Kolapata Pay` Service Mesh Incident Commander)  
 > **Architecture Name:** **CAUSAL-SHIELD v2.0**  
 > **Architectural Style:** Hexagonal Architecture (Ports & Adapters) + 5-Plane Neuro-Symbolic Causal Control Loop  
-> **Enforced Boundary:** Zero framework/SDK/DB/network imports inside `backend/domain/` (verified via AST test `test_domain_imports_no_frameworks_or_adapters`). Decisions recorded in [`adr/`](adr/).
+> **Enforced Boundary:** Zero framework/SDK/DB/network imports inside `backend/domain/` (verified via AST test `test_domain_imports_no_frameworks_or_adapters`). Decisions recorded in [`adr/`](adr/).  
+> **Interactive UI Explorer:** Live at `/#/architecture` (`5-Plane Control Loop`, `Hexagonal Ports & Adapters`, `Guardrails & Safety Shield` simulator).
+
+### Architecture at a Glance
+
+| Pillar | Guarantee | Verification / Boundary |
+|---|---|---|
+| **Domain Core Purity** | **0** framework / DB / HTTP / LLM SDK imports | Static AST test on `backend/domain/` |
+| **Control Loop** | **5 Planes** (Observe → Falsify → Twin → Shield → Proof) | 8-stage `IncidentService` pipeline |
+| **Hard Security Boundary** | **6 Guardrail Layers** + CaMeL Taint Lattice (EN & বাংলা) | `guardrails.py` + `provenance.py` outside model |
+| **Code Safety Chain** | **11 Safety Guards** including `counterfactual_twin` | `safety.py::run_chain` before dispatch |
+| **Audit & Verification** | **9-Link SHA-256 Proof** + **Wilson 95%** traffic bound | `/incidents/{id}/proof` · 1-byte tamper test |
 
 ---
 
@@ -38,34 +49,40 @@ Recent peer-reviewed and systems research exposes **structural failure modes** i
 
 ```mermaid
 flowchart TB
+  classDef p1 fill:#dbeafe,stroke:#1d4ed8,stroke-width:2px,color:#0f172a
+  classDef p2 fill:#ede9fe,stroke:#6d28d9,stroke-width:2px,color:#0f172a
+  classDef p3 fill:#ffedd5,stroke:#c2410c,stroke-width:2px,color:#0f172a
+  classDef p4 fill:#fee2e2,stroke:#b91c1c,stroke-width:2px,color:#0f172a
+  classDef p5 fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#0f172a
+
   subgraph P1["Plane 1 · Bounded Observability & Resilience"]
-    OBS["Request + Metric Dual Path (R1)<br/>72h Counter Engine (R8)"]
-    BH["Bulkhead & RetryBudget Registry<br/>(gemini · telemetry · remediation)"]
-    FO["FailoverTelemetry + Circuit Breakers"]
+    OBS["Request + Metric Dual Path (R1)<br/>72h Counter Engine (R8)"]:::p1
+    BH["Bulkhead & RetryBudget Registry<br/>(gemini · telemetry · remediation)"]:::p1
+    FO["FailoverTelemetry + Circuit Breakers"]:::p1
     OBS --> BH --> FO
   end
 
   subgraph P2["Plane 2 · Structural Causal Falsification"]
-    COR["PromQL / LogQL / TraceQL Joins (R9)<br/>trace_id · x-request-id · exemplars"]
-    DAG["Causal Mechanism DAG (5 Layers)<br/>Adversarial Falsification Matrix"]
+    COR["PromQL / LogQL / TraceQL Joins (R9)<br/>trace_id · x-request-id · exemplars"]:::p2
+    DAG["Causal Mechanism DAG (5 Layers)<br/>Adversarial Falsification Matrix"]:::p2
     COR --> DAG
   end
 
   subgraph P3["Plane 3 · Pre-Execution Counterfactual Digital Twin"]
-    TWIN["15-Min Forecast: do(action) vs do(nothing)<br/>Argo/Flux Loop Detector · R0 Metastability"]
-    LIT["Little's Law Peak-Load Cliff Predictor<br/>L = λ × W"]
+    TWIN["15-Min Forecast: do(action) vs do(nothing)<br/>Argo/Flux Loop Detector · R0 Metastability"]:::p3
+    LIT["Little's Law Peak-Load Cliff Predictor<br/>L = λ × W"]:::p3
     TWIN --> LIT
   end
 
   subgraph P4["Plane 4 · CaMeL Taint Isolation & 11-Guard Safety"]
-    GR["6 Guardrail Layers (Code Outside LLM)<br/>Input(NFKC/BN) · Output · Tool · Policy · Budget · Provenance"]
-    SAF["11-Guard Chain of Responsibility<br/>human_recency ... counterfactual_twin ... approval"]
+    GR["6 Guardrail Layers (Code Outside LLM)<br/>Input(NFKC/BN) · Output · Tool · Policy · Budget · Provenance"]:::p4
+    SAF["11-Guard Chain of Responsibility<br/>human_recency ... counterfactual_twin ... approval"]:::p4
     GR --> SAF
   end
 
   subgraph P5["Plane 5 · Event-Sourced Outbox & Cryptographic Proof"]
-    ES["Event Store + Transactional Outbox<br/>DomainEventBus Pub/Sub + OTLP /v1/logs"]
-    SAGA["Idempotent Git PR Saga + Wilson 95% Verify<br/>9-Link SHA-256 Decision Proof Ledger"]
+    ES["Event Store + Transactional Outbox<br/>DomainEventBus Pub/Sub + OTLP /v1/logs"]:::p5
+    SAGA["Idempotent Git PR Saga + Wilson 95% Verify<br/>9-Link SHA-256 Decision Proof Ledger"]:::p5
     ES --> SAGA
   end
 
@@ -141,40 +158,46 @@ The local multi-instance equivalent of this topology is `scripts/start_stack.sh`
 
 ```mermaid
 flowchart LR
-  subgraph Driving
-    API["FastAPI routes<br/>backend/api/main.py"]
-    UI["React UI"] --> API
-    W["Worker<br/>backend/app/worker.py"]
-    EB["DomainEventBus<br/>backend/app/events.py"]
+  classDef drv fill:#dbeafe,stroke:#1d4ed8,stroke-width:2px,color:#0f172a
+  classDef dom fill:#ede9fe,stroke:#6d28d9,stroke-width:2px,color:#0f172a
+  classDef prt fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#0f172a
+  classDef adp fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#0f172a
+  classDef app fill:#f1f5f9,stroke:#334155,stroke-width:2px,color:#0f172a
+
+  subgraph Driving["Driving Adapters (Inbound)"]
+    API["FastAPI routes<br/>backend/api/main.py"]:::drv
+    UI["React 18 iOS UI<br/>#/architecture · #/incidents"]:::drv --> API
+    W["Worker<br/>backend/app/worker.py"]:::drv
+    EB["DomainEventBus<br/>backend/app/events.py"]:::drv
   end
   subgraph Core["Domain core (backend/domain) - ZERO frameworks"]
     direction TB
-    SLO["slo.py / slo72.py<br/>SLI, exclusions, ladder, budget"]
-    ATT["attribution.py / evidence.py<br/>classify, rank, rule out, joins"]
-    CAU["causal.py<br/>5-layer DAG + falsification matrix"]
-    TWN["twin.py<br/>15m counterfactual + R0 + Little's Law"]
-    PRV["provenance.py<br/>CaMeL taint lattice gate"]
-    PRF["proof.py<br/>9-link SHA-256 ledger"]
-    SAF["safety.py<br/>11-guard Chain of Responsibility"]
-    GR["guardrails.py<br/>5+1 layers outside model"]
-    AG["agent.py<br/>bounded loop"]
-    LC["lifecycle.py<br/>State machine + Event Sourcing"]
-    VER["verification.py<br/>cause vs symptom + Wilson 95%"]
-    LRN["learning.py<br/>calibration, service-scoped corrections"]
-    P(("ports.py"))
+    SLO["slo.py / slo72.py<br/>SLI, exclusions, ladder, budget"]:::dom
+    ATT["attribution.py / evidence.py<br/>classify, rank, rule out, joins"]:::dom
+    CAU["causal.py<br/>5-layer DAG + falsification matrix"]:::dom
+    TWN["twin.py<br/>15m counterfactual + R0 + Little's Law"]:::dom
+    PRV["provenance.py<br/>CaMeL taint lattice gate"]:::dom
+    PRF["proof.py<br/>9-link SHA-256 ledger"]:::dom
+    SAF["safety.py<br/>11-guard Chain of Responsibility"]:::dom
+    GR["guardrails.py<br/>5+1 layers outside model"]:::dom
+    AG["agent.py<br/>bounded loop"]:::dom
+    LC["lifecycle.py<br/>State machine + Event Sourcing"]:::dom
+    VER["verification.py<br/>cause vs symptom + Wilson 95%"]:::dom
+    LRN["learning.py<br/>calibration, service-scoped corrections"]:::dom
+    P(("ports.py")):::prt
   end
   subgraph Driven["Driven adapters (backend/adapters)"]
-    RES["resilience.py<br/>Bulkhead + RetryBudget"]
-    FT["fixture telemetry"]
-    LT["live Prometheus/Loki/Tempo"]
-    FO["failover composite + breakers"]
-    RG["reasoning: gemini / rules / fault"]
-    GP["remediation: local Git PR saga"]
-    SC["remediation: simulated cluster"]
-    ST["store: SQLite / PostgreSQL<br/>events + outbox + idempotency"]
-    NT["notify: log"]
+    RES["resilience.py<br/>Bulkhead + RetryBudget"]:::adp
+    FT["fixture telemetry"]:::adp
+    LT["live Prometheus/Loki/Tempo"]:::adp
+    FO["failover composite + breakers"]:::adp
+    RG["reasoning: gemini / rules / fault"]:::adp
+    GP["remediation: local Git PR saga"]:::adp
+    SC["remediation: simulated cluster"]:::adp
+    ST["store: SQLite / PostgreSQL<br/>events + outbox + idempotency"]:::adp
+    NT["notify: log"]:::adp
   end
-  API --> APP["IncidentService<br/>backend/app/service.py"]
+  API --> APP["IncidentService<br/>backend/app/service.py"]:::app
   W --> APP
   APP --> EB
   APP --> Core
@@ -193,14 +216,20 @@ Declared ports in [`backend/domain/ports.py`](../backend/domain/ports.py): `Metr
 
 ```mermaid
 flowchart LR
-  M["1. Measure<br/>SLI, exclusions, ladder"] --> C["2. Correlate<br/>PromQL/LogQL/TraceQL, joins"]
-  C --> A["3. Attribute & Falsify<br/>Mechanism, 5-layer DAG, rule out"]
-  A --> T["3b. Digital Twin<br/>15m Forecast, R0, Little's Law"]
-  T --> D["4. Decide<br/>Recovery ladder + 11 Safety Guards"]
-  D --> X["5. Act<br/>Outbox → Worker → Git Saga"]
-  X --> V["6. Verify<br/>Cause vs Symptom + Wilson 95%"]
-  V --> CL["7. Close<br/>Human only + SHA-256 Proof"]
-  CL --> L["8. Learn<br/>Calibration + Service-Scoped Rules"]
+  classDef sObs fill:#dbeafe,stroke:#1d4ed8,stroke-width:2px,color:#0f172a
+  classDef sCau fill:#ede9fe,stroke:#6d28d9,stroke-width:2px,color:#0f172a
+  classDef sTwn fill:#ffedd5,stroke:#c2410c,stroke-width:2px,color:#0f172a
+  classDef sSaf fill:#fee2e2,stroke:#b91c1c,stroke-width:2px,color:#0f172a
+  classDef sVer fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#0f172a
+
+  M["1. Measure<br/>SLI, exclusions, ladder"]:::sObs --> C["2. Correlate<br/>PromQL/LogQL/TraceQL, joins"]:::sObs
+  C --> A["3. Attribute & Falsify<br/>Mechanism, 5-layer DAG, rule out"]:::sCau
+  A --> T["3b. Digital Twin<br/>15m Forecast, R0, Little's Law"]:::sTwn
+  T --> D["4. Decide<br/>Recovery ladder + 11 Safety Guards"]:::sSaf
+  D --> X["5. Act<br/>Outbox → Worker → Git Saga"]:::sSaf
+  X --> V["6. Verify<br/>Cause vs Symptom + Wilson 95%"]:::sVer
+  V --> CL["7. Close<br/>Human only + SHA-256 Proof"]:::sVer
+  CL --> L["8. Learn<br/>Calibration + Service-Scoped Rules"]:::sVer
 ```
 
 ```mermaid

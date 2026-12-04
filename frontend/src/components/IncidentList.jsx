@@ -111,7 +111,7 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
   );
 }
 
-export default function IncidentList({ onOpen, onOpenGuide, health, toast, reloadKey }) {
+export default function IncidentList({ onOpen, onOpenGuide, onOpenArch, health, toast, reloadKey }) {
   const [rows, setRows] = useState(null);
   const [dash, setDash] = useState(null);
   const [view, setView] = useState("open");
@@ -168,6 +168,7 @@ export default function IncidentList({ onOpen, onOpenGuide, health, toast, reloa
           <p className="muted">{tr(lang, "incidentsSub")}</p>
         </div>
         <div className="row gap-s wrap">
+          {onOpenArch && <button className="btn" onClick={onOpenArch}>{tr(lang, "navArch")}</button>}
           {onOpenGuide && <button className="btn" onClick={onOpenGuide}>{tr(lang, "openGuideBtn")}</button>}
           <button className="btn primary" onClick={() => setReplay(true)}>{tr(lang, "newInvestigation")}</button>
         </div>
@@ -220,6 +221,7 @@ export default function IncidentList({ onOpen, onOpenGuide, health, toast, reloa
                 {demoBusy ? "…" : tr(lang, "runDemoA")}
               </button>
               <button type="button" className="btn" onClick={() => setReplay(true)}>{tr(lang, "customReplay")}</button>
+              {onOpenArch && <button type="button" className="btn" onClick={onOpenArch}>{tr(lang, "openArchStudio")}</button>}
               {onOpenGuide && <button type="button" className="btn" onClick={onOpenGuide}>{tr(lang, "openGuideBtn")}</button>}
             </div>
             <div className="quick-steps">

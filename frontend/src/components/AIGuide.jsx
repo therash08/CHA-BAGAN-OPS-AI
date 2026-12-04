@@ -309,7 +309,14 @@ export default function AIGuide({ onGo, toast }) {
           <Card
             title="CAUSAL-SHIELD v2.0 — 5-Plane Neuro-Symbolic Architecture"
             subtitle="Grounded in CaMeL (arXiv:2503.18813), AIOpsLab (arXiv:2501.06706), OpenRCA, HotOS '21 / OSDI '22 Metastable Failures & Wilson (1927)"
-            action={<Label kind="Real" />}
+            action={
+              <div className="row wrap gap-s">
+                <Label kind="Real" />
+                <button type="button" className="btn sm primary" onClick={() => onGo("architecture")}>
+                  {tr(lang, "openArchStudio")} ›
+                </button>
+              </div>
+            }
           >
             <div className="guide-canvas-wrap">
               <svg className="guide-svg" viewBox="0 0 920 210" role="img" aria-label="CAUSAL-SHIELD 5-Plane Architecture">
