@@ -171,9 +171,6 @@ class FailoverTelemetry:
         for idx, (p, b) in enumerate(zip(self.paths, self.breakers)):
             if not hasattr(p, method) or not b.allow():
                 continue
-            if idx > 0 and not self.retry_budget.allow_retry():
-                errors.append(f"{getattr(p, 'name', '?')}: retry budget exhausted")
-                continue
             try:
                 with self.bulkhead.acquire():
                     out = getattr(p, method)(*args, **kw)
