@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from typing import Optional
 
+from backend.adapters.resilience import RESILIENCE, BulkheadFull
 from backend.domain.agent import ReasoningReply
 from backend.domain.guardrails import TOOL_SCHEMAS, wrap_untrusted
 
@@ -117,6 +118,8 @@ class GeminiReasoning:
         self._key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
         b = cfg.get("breaker", {})
         self.breaker = breaker or CircuitBreaker(b.get("failure_threshold", 3), b.get("reset_seconds", 60))
+        self.bulkhead = RESILIENCE.bulkhead("gemini")
+        self.retry_budget = RESILIENCE.retry_budget("gemini")
         self.name = f"gemini:{self.model}"
 
     @property
@@ -194,12 +197,16 @@ class GeminiReasoning:
             raise AIUnavailable("GEMINI_API_KEY is not set")
         if not self.breaker.allow():
             raise AIUnavailable(f"circuit breaker open after {self.breaker.failures} failures")
+        self.retry_budget.record_call()
         try:
-            data = self._post_generate(self.model, body)
+            with self.bulkhead.acquire():
+                data = self._post_generate(self.model, body)
             if self._is_default_host and not self._env_pinned:
                 _WORKING_MODEL = self.model
             self.breaker.success()
             return data
+        except BulkheadFull as bf:
+            raise AIUnavailable(str(bf)) from None
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
             code = getattr(e, "code", None)
             is_retryable = (code in (404, 429, 503)) or isinstance(e, TimeoutError)
@@ -211,15 +218,20 @@ class GeminiReasoning:
                 candidates = [m for m in self._discover_models(query_api=(code == 404), hinted=hinted) if m not in tried][:max_fallbacks]
                 last_err: Exception = e
                 for cand in candidates:
+                    if not self.retry_budget.allow_retry():
+                        break
                     tried.add(cand)
                     try:
-                        data = self._post_generate(cand, body)
+                        with self.bulkhead.acquire():
+                            data = self._post_generate(cand, body)
                         self.model = cand
                         self.name = f"gemini:{cand}"
                         if self._is_default_host and not self._env_pinned:
                             _WORKING_MODEL = cand
                         self.breaker.success()
                         return data
+                    except BulkheadFull:
+                        break
                     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as ce:
                         last_err = ce
                         ce_code = getattr(ce, "code", None)

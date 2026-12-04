@@ -1,13 +1,20 @@
 # CHA-BAGAN OPS AI
 
-**An agentic incident commander for the Kolapata Pay service mesh.**
+**CAUSAL-SHIELD v2.0 · An agentic, neuro-symbolic incident commander for the Kolapata Pay service mesh.**
 BanglaShield AI (Team 08), AI Builders Hackathon 2026 finale.
 
-CHA-BAGAN OPS AI replays mesh telemetry (requests, metrics, logs, traces, change events) and runs it through an eight-stage chain:
+CHA-BAGAN OPS AI replays mesh telemetry (requests, metrics, logs, traces, change events) through an eight-stage causal pipeline grounded in current AIOps & security research (**CaMeL** `arXiv:2503.18813`, **AIOpsLab** `arXiv:2501.06706`, **OpenRCA**, **HotOS '21 / OSDI '22 Metastable Failures**, **Wilson 1927**):
 
-> measure → correlate → attribute → decide → act → verify → close → learn
+> measure → correlate → attribute & falsify → counterfactual digital twin → decide (11 guards) → act (saga) → verify (Wilson 95%) → close (SHA-256 proof) & learn
 
-Each stage records its reason and its evidence. A bounded AI agent proposes; code-enforced guardrails, a safety chain and a named human decide. Every action is idempotent, goes through a transactional outbox, and is verified before an incident can close.
+Each stage records its reason, evidence, and tamper-evident SHA-256 link. A bounded AI agent proposes inside **6 code-enforced guardrail layers** (including CaMeL capability-taint provenance) and **11 deterministic + counterfactual safety guards**. Every action is idempotent, goes through a transactional outbox + Semaphore Bulkhead + RetryBudget, and is statistically verified before a human closes the incident.
+
+### CAUSAL-SHIELD v2.0 Research Innovations
+- **5-Layer Causal Mechanism DAG & Adversarial Falsification Matrix** (`backend/domain/causal.py`): explicitly falsifies caller crashes and newer decoy commits (`recency_bias_defeated`).
+- **15-Min Pre-Execution Counterfactual Digital Twin** (`backend/domain/twin.py`, `CounterfactualRiskGuard`): predicts Argo CD self-heal flaps, Flux silent regressions, metastable $R_0 > 1$ retry storms, and Little's Law ($L = \lambda W$) peak-load capacity cliffs before touching the cluster.
+- **CaMeL Capability-Taint Provenance Gate** (`backend/domain/provenance.py`): blocks wildcard targets and untrusted-text-derived parameters structurally across English & বাংলা + NFKC/leetspeak inputs.
+- **9-Link Cryptographic SHA-256 Decision Proof Ledger** (`backend/domain/proof.py`, `GET /incidents/{id}/proof`): verifiable end-to-end audit chain from raw telemetry to Wilson 95% closure.
+- **Section 19 Resilience Fabric** (`backend/adapters/resilience.py`, `backend/app/events.py`, `GET /architecture/resilience`): Semaphore Bulkheads, sliding RetryBudgets, formal `DomainEventBus`, OTLP `/v1/logs`, and live API `p50/p95/p99` latencies.
 
 | | |
 |---|---|

@@ -308,8 +308,33 @@ class ApprovalGuard:
         return Verdict(self.name, ALLOW, "no approval recorded (only needed if another guard requires it)")
 
 
+class CounterfactualRiskGuard:
+    name = "counterfactual_twin"
+
+    def check(self, ctx: GuardContext) -> Verdict:
+        sim = ctx.action.get("twin")
+        if not sim:
+            return Verdict(self.name, ALLOW, "no counterfactual twin simulation attached")
+        outcome = sim.get("predicted_outcome")
+        if outcome == "controller_flap":
+            return Verdict(self.name, REFUSE, "counterfactual digital twin predicts controller oscillation/flapping; use a Git revert PR",
+                           {"predicted_outcome": outcome, "oscillation_detected": True})
+        if outcome == "silent_regression":
+            return Verdict(self.name, REFUSE, f"counterfactual digital twin predicts silent regression at t+{sim.get('silent_regression_at_min')} "
+                                              "min on controller reconcile",
+                           {"predicted_outcome": outcome, "silent_regression_at_min": sim.get("silent_regression_at_min")})
+        if outcome == "metastable_persists":
+            return Verdict(self.name, APPROVAL, "counterfactual digital twin predicts metastable retry storm persists even after revert "
+                                                "(R0 > 1); shed load instead",
+                           {"predicted_outcome": outcome})
+        saved = float(sim.get("budget_saved_15m_pct") or 0.0)
+        return Verdict(self.name, ALLOW, f"counterfactual twin predicts {outcome or 'safe'} (est. {saved:.2f}% 15m budget saved)",
+                       {"predicted_outcome": outcome, "budget_saved_15m_pct": saved})
+
+
 GUARDS = {g.name: g for g in (HumanRecencyGuard(), EmergencyGuard(), TargetValueGuard(), SelfHealGuard(), SyncWindowGuard(),
-                              IdempotencyGuard(), BlastRadiusGuard(), AutonomyGuard(), BudgetGuard(), ApprovalGuard())}
+                              IdempotencyGuard(), BlastRadiusGuard(), AutonomyGuard(), BudgetGuard(), ApprovalGuard(),
+                              CounterfactualRiskGuard())}
 
 
 def run_chain(ctx: GuardContext, order: list) -> dict:

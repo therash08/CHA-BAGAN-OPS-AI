@@ -19,6 +19,7 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Optional
 
+from backend.adapters.resilience import RESILIENCE, BulkheadFull
 from backend.domain.model import LogLine, MetricSample, Span
 
 
@@ -159,19 +160,29 @@ class FailoverTelemetry:
             raise ValueError("at least one telemetry path is required")
         self.paths = paths
         self.breakers = [_Breaker(threshold, reset_s) for _ in paths]
+        self.bulkhead = RESILIENCE.bulkhead("telemetry")
+        self.retry_budget = RESILIENCE.retry_budget("telemetry")
         self.name = "failover(" + ",".join(getattr(p, "name", "?") for p in paths) + ")"
         self.served_by: list = []
 
     def _call(self, method: str, *args, **kw):
         errors = []
-        for p, b in zip(self.paths, self.breakers):
+        self.retry_budget.record_call()
+        for idx, (p, b) in enumerate(zip(self.paths, self.breakers)):
             if not hasattr(p, method) or not b.allow():
                 continue
+            if idx > 0 and not self.retry_budget.allow_retry():
+                errors.append(f"{getattr(p, 'name', '?')}: retry budget exhausted")
+                continue
             try:
-                out = getattr(p, method)(*args, **kw)
+                with self.bulkhead.acquire():
+                    out = getattr(p, method)(*args, **kw)
                 b.ok()
                 self.served_by.append(getattr(p, "name", "?"))
                 return out
+            except BulkheadFull as bf:
+                errors.append(f"{getattr(p, 'name', '?')}: {bf}")
+                continue
             except Exception as e:      # any adapter failure is a path failure
                 b.fail()
                 errors.append(f"{getattr(p, 'name', '?')}: {str(e)[:100]}")

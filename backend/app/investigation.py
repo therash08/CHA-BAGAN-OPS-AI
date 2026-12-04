@@ -14,12 +14,15 @@ from typing import Optional
 
 from backend.domain.attribution import attribute
 from backend.domain.blast import blast_radius, severity
+from backend.domain.causal import build_causal_graph
 from backend.domain.evidence import EvidenceSet
 from backend.domain.guardrails import scan_untrusted
 from backend.domain.model import iso, parse_ts
+from backend.domain.provenance import build_provenance_report
 from backend.domain.query import QueryError
 from backend.domain.safety import build_plan
 from backend.domain.slo import build_rules
+from backend.domain.twin import simulate_counterfactuals
 
 ENVOY_COUNTERS = ["envoy_cluster_upstream_rq_pending_overflow", "envoy_cluster_upstream_cx_overflow",
                   "envoy_cluster_upstream_rq_active_overflow", "envoy_http_local_rate_limited",
@@ -264,6 +267,16 @@ def analyse(inv: Investigation, incident_id: str, corrections: list = (), verifi
                         "source": "change stream replay"}
         attribution["verification"] = verification
     plan = build_plan(incident_id, attribution, blast, ev.changes, cfg["agent"], ev.context, verification)
+    causal_graph = build_causal_graph(ev, attribution, blast, inv.slo)
+    twin = simulate_counterfactuals(ev, attribution, blast, inv.slo, plan, ev.context, inv.bundle.decision_time)
+    twin_by_id = {s["action_id"]: s for s in twin.get("actions") or [] if s.get("action_id")}
+    for a in plan.get("actions") or []:
+        if a.get("action_id") in twin_by_id:
+            a["twin"] = twin_by_id[a["action_id"]]
+    provenance = build_provenance_report(ev, attribution, plan, ev.injections)
+    attribution["causal_graph"] = causal_graph
+    attribution["counterfactual_twin"] = twin
+    attribution["provenance"] = provenance
     # judge finding P1: resolvable_ids is the real set of evidence this investigation actually
     # collected (EvidenceSet.ids()), so calibration() can check a cited ID against ground truth
     # instead of trivially treating every citation as valid when no resolution index is recorded.

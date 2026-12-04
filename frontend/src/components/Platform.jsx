@@ -23,6 +23,7 @@ export default function Platform({ toast }) {
   const [own, setOwn] = useState(null);
   const [svcRows, setSvcRows] = useState([]);
   const [apiInfo, setApiInfo] = useState(null);
+  const [resilience, setResilience] = useState(null);
   const [lang] = useLang();
   const [logLine, setLogLine] = useState(LOG_PRESETS[0].log);
   const [logRes, setLogRes] = useState(null);
@@ -46,6 +47,7 @@ export default function Platform({ toast }) {
         if (!alive) return;
         setD(a); setSlo(s); setPrs(p.pull_requests || []); setPrMeta({ git: p.git || "real", label: p.label || "" }); setCal(c); setOwn(dash.api?.own_slo || null);
         setSvcRows(dash.services || []); setApiInfo(dash.api || null);
+        api("/architecture/resilience").then((res) => alive && setResilience(res)).catch(() => {});
       } catch (e) { toast({ tone: "red", title: e.code, body: e.message }); }
       try {
         const r = await fetch("/readyz");
@@ -109,6 +111,12 @@ export default function Platform({ toast }) {
                   {own.availability == null ? "no traffic yet" : `${fmtPct(own.availability, 2)} of ${Math.round(own.requests)}`}</Pill>
               </li>
             )}
+            {apiInfo?.latency_ms?.count > 0 && (
+              <li>
+                <span>API latency (14B p50 / p95 / p99)</span>
+                <span className="mono small">{apiInfo.latency_ms.p50_ms} / {apiInfo.latency_ms.p95_ms} / {apiInfo.latency_ms.p99_ms} ms</span>
+              </li>
+            )}
           </ul>
         </Card>
       </div>
@@ -144,6 +152,18 @@ export default function Platform({ toast }) {
           <ul className="plain-list">{(s.exclusions || []).map((e) => (
             <li key={e.id} className="small"><strong>{e.id}</strong>{e.enabled === false && <Pill tone="gray">disabled</Pill>} — {e.explain || e.description || ""}</li>
           ))}</ul>
+          {(slo.services || []).length > 1 && (
+            <>
+              <h4>Configured Services ({slo.services.length})</h4>
+              <div className="row wrap gap-s">
+                {slo.services.map((sv) => (
+                  <Pill key={sv.service} tone={sv.edge_path ? "blue" : "gray"}>
+                    {sv.service} · {sv.edge_path ? fmtPct(sv.objective, 2) : "internal only"}
+                  </Pill>
+                ))}
+              </div>
+            </>
+          )}
           <div className="action-bar">
             <a className="btn sm" href="/slo/export?format=openslo" target="_blank" rel="noreferrer">Export OpenSLO YAML</a>
             <a className="btn sm" href="/slo/export?format=prometheus" target="_blank" rel="noreferrer">Export Prometheus rules</a>
@@ -190,6 +210,37 @@ export default function Platform({ toast }) {
           </div>
         )}
       </Card>
+
+      {resilience && (
+        <div style={{ marginTop: 16 }}>
+          <Card title={tr(lang, "resilienceTitle")} subtitle="Bounded concurrency compartments, sliding retry budgets, EventBus subscribers, 6 guardrails, 11 safety guards" action={<Label kind="Real" />}>
+            <div className="resilience-grid">
+              {Object.values(resilience.bulkheads || {}).map((bh) => (
+                <div key={bh.name} className="kpi-tile">
+                  <div className="stat-l">Bulkhead · {bh.name}</div>
+                  <div className="stat-v">{bh.in_flight} / {bh.max_concurrent}</div>
+                  <div className="stat-h">{bh.accepted} accepted · {bh.rejected} rejected</div>
+                </div>
+              ))}
+              {Object.values(resilience.retry_budgets || {}).map((rb) => (
+                <div key={rb.name} className="kpi-tile">
+                  <div className="stat-l">Retry Budget · {rb.name}</div>
+                  <div className="stat-v">{rb.retries_in_window} / {rb.retry_cap}</div>
+                  <div className="stat-h">{rb.allowed_total} allowed · {rb.denied_total} denied</div>
+                </div>
+              ))}
+            </div>
+            <div className="row wrap gap-s" style={{ marginTop: 10 }}>
+              <Pill tone="blue">EventBus: {resilience.event_bus?.published_total || 0} published</Pill>
+              {(resilience.event_bus?.subscribers || []).map((sb) => (
+                <Pill key={sb.name} tone="green">{sb.name}</Pill>
+              ))}
+              <Pill tone="teal">{(resilience.guardrail_layers || []).length} guardrail layers</Pill>
+              <Pill tone="purple">{(resilience.safety_guards || []).length} safety guards</Pill>
+            </div>
+          </Card>
+        </div>
+      )}
 
       <div style={{ marginTop: 16 }}>
         <Card title={tr(lang, "classifierTitle")} subtitle={tr(lang, "classifierSub")} action={<Label kind="AI + Guardrail" />}>

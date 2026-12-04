@@ -14,6 +14,7 @@ from typing import Any, Callable, Optional, Protocol
 
 from . import guardrails as g
 from .model import digest
+from .provenance import verify_proposal_provenance
 
 
 @dataclass
@@ -133,6 +134,10 @@ def run_agent(goal: str, reasoning: ReasoningPort, tools: ToolBox, cfg: dict, au
             if step["tool"] == "propose_plan":
                 fp = budget.check_plan(step["args"]["plan"])
                 step_rec["guardrails"].append({"layer": "budget", "decision": "allowed", "reason": f"plan fingerprint {fp} first seen"})
+            if step["tool"] in ("propose_attribution", "propose_plan") or step["tool"] in g.WRITE_TOOLS:
+                inj = tools.injections() if hasattr(tools, "injections") else []
+                prov = verify_proposal_provenance(step["tool"], step["args"], tools.changes(), tools.known_evidence_ids(), inj)
+                step_rec["guardrails"].append(prov)
             budget.check_tool_call()
             budget.tool_calls += 1
         except g.GuardrailRejection as rej:

@@ -1,6 +1,54 @@
 import { useEffect, useState } from "react";
 import { api, getIdentity, setIdentity } from "../api.js";
-import { Card, Label, Pill, tr, useLang } from "./ui.jsx";
+import { Card, Label, Pill, Segmented, tr, useLang } from "./ui.jsx";
+
+const ARCH_PLANES = [
+  {
+    id: "falsify",
+    paper: "OpenRCA (2025) & AIOpsLab (arXiv:2501.06706)",
+    mistake: "LLM agents blame the loudest failing caller (symptom-as-cause) or guess recent commits.",
+    innovation: "5-Layer Causal Mechanism DAG + Adversarial Falsification Matrix defeats recency bias and declines when unidentifiable.",
+    fixture: "corrected/scenario-A.compact.json",
+    btn: "Run Scenario A (Falsify Caller)",
+    btnBn: "Scenario A চালান",
+  },
+  {
+    id: "twin",
+    paper: "Metastable Failures (HotOS '21 / OSDI '22) & SREGym (2026)",
+    mistake: "Agents act directly without checking controller loops or retry storms R0 > 1, causing oscillations.",
+    innovation: "15-min Pre-Execution Counterfactual Digital Twin predicts Argo CD flaps, Flux silent regressions, R₀, and Little's Law cliffs.",
+    fixture: "corrected/scenario-G.compact.json",
+    btn: "Run Scenario G (Flap Refusal)",
+    btnBn: "Scenario G চালান",
+  },
+  {
+    id: "metastable",
+    paper: "Huang et al. (OSDI '22) · Vicious Cycles",
+    mistake: "Agents re-revert an already-removed cause when retries sustain overload instead of shedding load.",
+    innovation: "Twin detects R₀ > 1 (metastable storm) + Little's Law peak cliffs (Scenario J) and holds load_shed for human approval.",
+    fixture: "advanced/scenario-M.json",
+    btn: "Run Scenario M (Metastable R₀)",
+    btnBn: "Scenario M চালান",
+  },
+  {
+    id: "camel",
+    paper: "CaMeL (Debenedetti et al., arXiv:2503.18813, 2025)",
+    mistake: "Regex-only prompt filters break on novel phrasings when untrusted text reaches write-tool control flow.",
+    innovation: "Strict Control/Data Taint Lattice + NFKC/Bangla scanner: telemetry text never sets targets; write parameters require VERIFIED_STRUCTURED provenance.",
+    fixture: "advanced/scenario-Q.json",
+    btn: "Run Scenario Q (Taint Gate)",
+    btnBn: "Scenario Q চালান",
+  },
+  {
+    id: "proof",
+    paper: "Chimera (2025) & Wilson (JASA 1927)",
+    mistake: "No verifiable audit link from telemetry to remediation closure; closes prematurely on quiet traffic.",
+    innovation: "9-link SHA-256 Decision Proof Ledger + one-sided 95% Wilson binomial upper bound before human closure.",
+    fixture: "advanced/scenario-J.json",
+    btn: "Run Scenario J (Little's Cliff)",
+    btnBn: "Scenario J চালান",
+  },
+];
 
 const STAGES = [
   {
@@ -165,6 +213,7 @@ const SANDBOX_PRESETS = [
 
 export default function AIGuide({ onGo, toast }) {
   const [lang] = useLang();
+  const [mode, setMode] = useState("tour");
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -173,13 +222,32 @@ export default function AIGuide({ onGo, toast }) {
   const [clsBusy, setClsBusy] = useState(false);
 
   useEffect(() => {
-    if (!playing) return undefined;
+    if (!playing || mode !== "tour") return undefined;
     const t = setInterval(() => setStep((s) => (s + 1) % STAGES.length), 4500);
     return () => clearInterval(t);
-  }, [playing]);
+  }, [playing, mode]);
 
   const active = STAGES[step];
   const copy = active[lang] || active.en;
+
+  const launchFixture = async (fixture) => {
+    setBusy(true);
+    try {
+      const who = getIdentity();
+      if (who.role === "viewer") {
+        setIdentity({ ...who, role: "responder" });
+        toast({ tone: "blue", title: "Demo role → responder", body: "Switched from viewer so you can run scenarios" });
+      }
+      const res = await api("/incidents/replay", {
+        method: "POST",
+        body: { fixture, reasoning: "rules" },
+      });
+      toast({ tone: "green", title: `Created ${res.id}`, body: res.title });
+      onGo("incidents", res.id);
+    } catch (e) {
+      toast({ tone: "red", title: e.code || "Error", body: e.message });
+    } finally { setBusy(false); }
+  };
 
   const runAction = async () => {
     if (active.route) {
@@ -191,22 +259,7 @@ export default function AIGuide({ onGo, toast }) {
       return;
     }
     if (active.action === "replayA") {
-      setBusy(true);
-      try {
-        const who = getIdentity();
-        if (who.role === "viewer") {
-          setIdentity({ ...who, role: "responder" });
-          toast({ tone: "blue", title: "Demo role → responder", body: "Switched from viewer so you can run Scenario A" });
-        }
-        const res = await api("/incidents/replay", {
-          method: "POST",
-          body: { fixture: "corrected/scenario-A.compact.json", reasoning: "rules" },
-        });
-        toast({ tone: "green", title: `Created ${res.id}`, body: res.title });
-        onGo("incidents", res.id);
-      } catch (e) {
-        toast({ tone: "red", title: e.code || "Error", body: e.message });
-      } finally { setBusy(false); }
+      await launchFixture("corrected/scenario-A.compact.json");
     }
   };
 
@@ -228,15 +281,78 @@ export default function AIGuide({ onGo, toast }) {
           <p className="muted">{tr(lang, "guideSub")}</p>
         </div>
         <div className="row gap-s wrap">
-          <button type="button" className="btn" onClick={() => setPlaying((p) => !p)}>
-            {playing ? tr(lang, "guidePause") : tr(lang, "guidePlay")}
-          </button>
-          <button type="button" className="btn primary" disabled={busy} onClick={runAction}>
-            {busy ? "…" : copy.cta}
-          </button>
+          {mode === "tour" && (
+            <>
+              <button type="button" className="btn" onClick={() => setPlaying((p) => !p)}>
+                {playing ? tr(lang, "guidePause") : tr(lang, "guidePlay")}
+              </button>
+              <button type="button" className="btn primary" disabled={busy} onClick={runAction}>
+                {busy ? "…" : copy.cta}
+              </button>
+            </>
+          )}
         </div>
       </header>
 
+      <Segmented
+        label="Guide mode"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { id: "tour", label: tr(lang, "guideModeTour") },
+          { id: "arch", label: tr(lang, "guideModeArch") },
+        ]}
+      />
+
+      {mode === "arch" && (
+        <div className="stack" style={{ marginBottom: 16 }}>
+          <Card
+            title="CAUSAL-SHIELD v2.0 — 5-Plane Neuro-Symbolic Architecture"
+            subtitle="Grounded in CaMeL (arXiv:2503.18813), AIOpsLab (arXiv:2501.06706), OpenRCA, HotOS '21 / OSDI '22 Metastable Failures & Wilson (1927)"
+            action={<Label kind="Real" />}
+          >
+            <div className="guide-canvas-wrap">
+              <svg className="guide-svg" viewBox="0 0 920 210" role="img" aria-label="CAUSAL-SHIELD 5-Plane Architecture">
+                <path d="M180 105 H206" className="guide-edge active flow-dash" />
+                <path d="M364 105 H390" className="guide-edge hot flow-dash" />
+                <path d="M548 105 H574" className="guide-edge active flow-dash" />
+                <path d="M732 105 H758" className="guide-edge learn flow-dash" />
+                {[
+                  { x: 20, t: "1. Observability", s: "Exclusions + R8 72h", sub2: "Bulkhead & Failover", cls: "hl" },
+                  { x: 206, t: "2. Causal DAG", s: "5-Layer + Falsify", sub2: "Defeats Recency Bias", cls: "cause" },
+                  { x: 390, t: "3. Digital Twin", s: "15m Forecast + R0", sub2: "Little's Law Cliffs", cls: "sym" },
+                  { x: 574, t: "4. CaMeL + 11 Guards", s: "6-Layer Taint Gate", sub2: "L0-L3 + Approval", cls: "hl" },
+                  { x: 758, t: "5. Proof & Verify", s: "9-Link SHA-256 Chain", sub2: "Wilson 95% + Learn", cls: "ok" },
+                ].map((b) => (
+                  <g key={b.t} className={`guide-node ${b.cls}`}>
+                    <rect x={b.x} y="56" width="158" height="98" rx="14" />
+                    <text x={b.x + 79} y="88" textAnchor="middle" className="gn-t">{b.t}</text>
+                    <text x={b.x + 79} y="109" textAnchor="middle" className="gn-s">{b.s}</text>
+                    <text x={b.x + 79} y="129" textAnchor="middle" className="gn-s">{b.sub2}</text>
+                  </g>
+                ))}
+              </svg>
+            </div>
+            <div className="arch-compare">
+              {ARCH_PLANES.map((p) => (
+                <div key={p.id} className="falsify-row">
+                  <div className="row between wrap gap-s">
+                    <strong>{p.paper}</strong>
+                    <button type="button" className="btn sm primary" disabled={busy} onClick={() => launchFixture(p.fixture)}>
+                      {busy ? "…" : (lang === "bn" ? p.btnBn : p.btn)}
+                    </button>
+                  </div>
+                  <div className="small muted" style={{ marginTop: 6 }}><strong>Research Mistake:</strong> {p.mistake}</div>
+                  <div className="small" style={{ marginTop: 4 }}><strong>CAUSAL-SHIELD Innovation:</strong> {p.innovation}</div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {mode === "tour" && (
+      <>
       <div className="guide-pills" role="tablist" aria-label="AI workflow stages">
         {STAGES.map((st, idx) => (
           <button
@@ -357,6 +473,8 @@ export default function AIGuide({ onGo, toast }) {
           </button>
         </div>
       </Card>
+      </>
+      )}
 
       <div id="guide-sandbox" style={{ marginTop: 16 }}>
         <Card title={tr(lang, "classifierTitle")} subtitle={tr(lang, "classifierSub")} action={<Label kind="Live Gemini + Guardrail" />}>

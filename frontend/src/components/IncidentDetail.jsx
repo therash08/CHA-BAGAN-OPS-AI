@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, getIdentity } from "../api.js";
 import ActionsPanel, { VerificationPanel } from "./ActionsPanel.jsx";
 import AgentTrajectory from "./AgentTrajectory.jsx";
+import CausalShieldPanel from "./CausalShieldPanel.jsx";
 import DependencyGraph from "./DependencyGraph.jsx";
 import EvidenceTimeline, { QueryLog, SignalsTable } from "./EvidenceTimeline.jsx";
 import { Card, LIFECYCLE, Pill, Segmented, SeverityBadge, Sheet, Stat, StatusBadge, ago, fmtBurn, fmtNum, fmtPct, fmtTime, tr, useLang } from "./ui.jsx";
@@ -67,7 +68,7 @@ function Ladder({ ladder = [], projection }) {
   );
 }
 
-function Attribution({ incident, refresh, toast }) {
+function Attribution({ incident, refresh, toast, onOpenCausal }) {
   const a = incident.attribution || {};
   const c = a.cause || {};
   const [correcting, setCorrecting] = useState(false);
@@ -154,6 +155,25 @@ function Attribution({ incident, refresh, toast }) {
         <div className="note warn"><strong>Telemetry pipeline faults noticed (R7)</strong>
           {a.pipeline_faults.map((f, k) => <div key={k} className="small"><span className="mono">{f.fault}</span> ({f.count}): {f.detail}</div>)}</div>
       )}
+      {a.causal_graph?.summary && (
+        <div className="causal-strip">
+          <div className="row wrap gap-s">
+            <Pill tone="blue">{a.causal_graph.summary.falsified_hypotheses || 0} falsified</Pill>
+            {a.counterfactual_twin?.metastability?.r0 != null && (
+              <Pill tone={a.counterfactual_twin.metastability.state === "metastable_storm" ? "red" : "green"}>
+                Twin R₀ {a.counterfactual_twin.metastability.r0}
+              </Pill>
+            )}
+            {a.provenance?.taint_isolated && <Pill tone="teal">CaMeL isolated</Pill>}
+            {incident.decision_proof?.chain_head && (
+              <Pill tone="green">Proof {incident.decision_proof.chain_head.slice(0, 8)}✓</Pill>
+            )}
+          </div>
+          {onOpenCausal && (
+            <button type="button" className="btn plain sm" onClick={onOpenCausal}>Inspect Causal Twin &amp; Proof ›</button>
+          )}
+        </div>
+      )}
       {canDecide && (incident.status === "NEEDS_REVIEW" || incident.status === "ATTRIBUTED" || incident.status === "AWAITING_APPROVAL") && (
         <div className="action-bar">
           {a.cause && <button className="btn primary" onClick={() => decide({ decision: "confirm" })}>Confirm cause</button>}
@@ -202,7 +222,7 @@ function Attribution({ incident, refresh, toast }) {
   );
 }
 
-function Overview({ incident, services, refresh, toast }) {
+function Overview({ incident, services, refresh, toast, onOpenCausal }) {
   const ind = incident.indicator || {};
   const i = ind.indicator || {};
   const blast = incident.blast_radius || {};
@@ -275,7 +295,7 @@ function Overview({ incident, services, refresh, toast }) {
         )}
       </div>
       <div className="stack">
-        <Attribution incident={incident} refresh={refresh} toast={toast} />
+        <Attribution incident={incident} refresh={refresh} toast={toast} onOpenCausal={onOpenCausal} />
       </div>
     </div>
     </div>
@@ -371,6 +391,7 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
   const pending = (inc.plan?.actions || []).filter((a) => a.safety?.verdict === "require_approval").length;
   const tabs = [
     { id: "overview", label: tr(lang, "tabOverview") },
+    { id: "causal", label: tr(lang, "tabCausal") },
     { id: "evidence", label: tr(lang, "tabEvidence") },
     { id: "agent", label: tr(lang, "tabAgent"), count: (inc.trajectory || []).length },
     { id: "plan", label: tr(lang, "tabPlan"), count: pending || undefined },
@@ -424,7 +445,8 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
         <Segmented label="Incident sections" value={tab} onChange={setTab} options={tabs} />
       </div>
       <div className="detail-body">
-        {tab === "overview" && <Overview incident={inc} services={services} refresh={load} toast={toast} />}
+        {tab === "overview" && <Overview incident={inc} services={services} refresh={load} toast={toast} onOpenCausal={() => setTab("causal")} />}
+        {tab === "causal" && <CausalShieldPanel incident={inc} toast={toast} />}
         {tab === "evidence" && (
           <div className="stack">
             <Card title={tr(lang, "evidenceTimeline")}><EvidenceTimeline incident={inc} /></Card>

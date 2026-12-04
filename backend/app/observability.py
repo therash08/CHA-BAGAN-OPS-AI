@@ -76,6 +76,43 @@ class Metrics:
                 lines.append(f"{name}_count{_fmt(labels)} {h['count']}")
         return "\n".join(lines) + "\n"
 
+    def percentiles(self, name: str) -> dict:
+        """Compute pooled request latency count, avg_ms, p50_ms, p95_ms, p99_ms from histogram buckets."""
+        with self.lock:
+            buckets = [0] * len(_BUCKETS)
+            total_sum = 0.0
+            total_cnt = 0
+            for (hname, _), h in self.hists.items():
+                if hname != name:
+                    continue
+                for i in range(len(_BUCKETS)):
+                    buckets[i] += h["buckets"][i]
+                total_sum += h["sum"]
+                total_cnt += h["count"]
+        if total_cnt <= 0:
+            return {"count": 0, "avg_ms": None, "p50_ms": None, "p95_ms": None, "p99_ms": None}
+
+        def q_ms(q: float) -> float:
+            target = q * total_cnt
+            prev_c = 0
+            prev_b = 0.0
+            for i, b in enumerate(_BUCKETS):
+                c = buckets[i]
+                if c >= target:
+                    span = max(1, c - prev_c)
+                    frac = (target - prev_c) / span
+                    return round((prev_b + frac * (b - prev_b)) * 1000.0, 2)
+                prev_c, prev_b = c, b
+            return round(_BUCKETS[-1] * 1000.0, 2)
+
+        return {
+            "count": total_cnt,
+            "avg_ms": round((total_sum / total_cnt) * 1000.0, 2),
+            "p50_ms": q_ms(0.50),
+            "p95_ms": q_ms(0.95),
+            "p99_ms": q_ms(0.99),
+        }
+
 
 def _fmt(labels) -> str:
     if not labels:
@@ -153,3 +190,71 @@ def _otlp(s: dict) -> dict:
             "endTimeUnixNano": str(start + int(s.get("duration_ms", 0) * 1e6)),
             "attributes": [{"key": k, "value": {"stringValue": str(v)}} for k, v in s["attributes"].items()],
             "status": {"code": 2 if s["status"] == "ERROR" else 1}}
+
+
+class OtlpLogBuffer:
+    """R13 structured OTel logs ring buffer + optional async OTLP/HTTP /v1/logs exporter."""
+
+    def __init__(self, service: str, metrics: Metrics, keep: int = 2000):
+        self.service, self.metrics = service, metrics
+        self.logs = deque(maxlen=keep)
+        self.endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").rstrip("/")
+        self.q: queue.Queue = queue.Queue(maxsize=5000)
+        if self.endpoint:
+            threading.Thread(target=self._export_loop, daemon=True, name="otlp-logs-export").start()
+
+    def emit(self, severity: str, body: str, attributes: dict = None) -> dict:
+        rec = {
+            "ts": time.time(),
+            "severity": str(severity or "INFO").upper(),
+            "service": self.service,
+            "body": str(body)[:1000],
+            "attributes": dict(attributes or {}),
+        }
+        self.logs.append(rec)
+        if self.endpoint:
+            try:
+                self.q.put_nowait(rec)
+            except queue.Full:
+                self.metrics.inc("chabagan_logs_dropped_total", help="Logs dropped because the OTLP log queue was full")
+        return rec
+
+    def recent(self, limit: int = 100) -> list:
+        return list(self.logs)[-max(1, min(int(limit), 500)):]
+
+    def _export_loop(self):
+        while True:
+            batch = [self.q.get()]
+            try:
+                while len(batch) < 100:
+                    batch.append(self.q.get_nowait())
+            except queue.Empty:
+                pass
+            body = {
+                "resourceLogs": [{
+                    "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": self.service}}]},
+                    "scopeLogs": [{"scope": {"name": "chabagan"}, "logRecords": [_otlp_log(r) for r in batch]}],
+                }]
+            }
+            try:
+                req = urllib.request.Request(
+                    self.endpoint + "/v1/logs",
+                    data=json.dumps(body).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                urllib.request.urlopen(req, timeout=3).read()
+                self.metrics.inc("chabagan_logs_exported_total", value=len(batch), help="Log records exported over OTLP /v1/logs")
+            except Exception:
+                self.metrics.inc("chabagan_log_export_failures_total", help="Failed OTLP /v1/logs exports")
+
+
+def _otlp_log(r: dict) -> dict:
+    sev_num = {"DEBUG": 5, "INFO": 9, "WARN": 13, "WARNING": 13, "ERROR": 17, "FATAL": 21}.get(r["severity"], 9)
+    return {
+        "timeUnixNano": str(int(r["ts"] * 1e9)),
+        "severityNumber": sev_num,
+        "severityText": r["severity"],
+        "body": {"stringValue": r["body"]},
+        "attributes": [{"key": k, "value": {"stringValue": str(v)}} for k, v in (r.get("attributes") or {}).items()],
+    }

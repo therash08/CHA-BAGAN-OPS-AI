@@ -14,7 +14,8 @@ from backend.adapters.store.sql import SqlStore
 from backend.adapters.telemetry.chaos import SwitchablePath
 from backend.adapters.telemetry.live import FailoverTelemetry, LiveStackTelemetry
 from backend.app.config import FIXTURES_DIR, ROOT, load_config
-from backend.app.observability import Metrics, Tracer
+from backend.app.events import DomainEventBus
+from backend.app.observability import Metrics, OtlpLogBuffer, Tracer
 from backend.app.service import IncidentService
 
 
@@ -39,12 +40,27 @@ class Container:
         self.cfg = load_config()
         self.store = SqlStore(url)
         self.metrics = Metrics()
+        self.logger = OtlpLogBuffer(f"cha-bagan-{self.instance}", self.metrics)
         self.tracer = Tracer(f"cha-bagan-{self.instance}", self.metrics)
+        self.event_bus = DomainEventBus()
+        self.event_bus.subscribe(
+            "metrics_collector",
+            lambda e: self.metrics.inc("chabagan_events_total", {"type": e.get("type", "unknown")}, help="History events written"),
+        )
+        self.event_bus.subscribe(
+            "otlp_log_exporter",
+            lambda e: self.logger.emit(
+                "WARN" if e.get("type") in ("guardrail_rejected", "injection_flagged", "action_refused", "incident_escalated", "controller_reverted_platform_action") else "INFO",
+                f"[{e.get('type')}] {e.get('note') or e.get('actor')}",
+                {"actor": e.get("actor"), "role": e.get("role"), "to_status": e.get("to_status")},
+            ),
+        )
         self.notifier = StoreNotifier(self.store)
         self.git = LocalGitPR(self.var / "gitops-repo")
         self.remediation = SimulatedCluster(self.store, git=self.git, notify=self.notifier)
         self.service = IncidentService(self.store, self.cfg, Path(fixtures_dir or FIXTURES_DIR), self.remediation, self.notifier,
-                                       self.metrics, self.tracer, telemetry_factory=self.telemetry, instance=self.instance)
+                                       self.metrics, self.tracer, telemetry_factory=self.telemetry, instance=self.instance,
+                                       event_bus=self.event_bus, logger=self.logger)
 
     def telemetry_down(self) -> set:
         env = {x.strip() for x in os.environ.get("CHABAGAN_TELEMETRY_DOWN", "").split(",") if x.strip()}

@@ -72,11 +72,14 @@ class ReadOnlyMode(DomainError):
 
 class IncidentService:
     def __init__(self, store, cfg: dict, fixtures_dir: Path, remediation, notifier, metrics, tracer,
-                 telemetry_factory: Optional[Callable] = None, instance: str = "api-1"):
+                 telemetry_factory: Optional[Callable] = None, instance: str = "api-1",
+                 event_bus=None, logger=None):
         self.store, self.base_cfg, self.fixtures_dir = store, cfg, Path(fixtures_dir)
         self.remediation, self.notifier, self.metrics, self.tracer = remediation, notifier, metrics, tracer
         self.telemetry_factory = telemetry_factory or (lambda bundle: FixtureTelemetry(bundle))
         self.instance = instance
+        self.event_bus = event_bus
+        self.logger = logger
         self._analysis_cache: dict = {}
         self._threads: dict = {}
 
@@ -126,7 +129,10 @@ class IncidentService:
             raise Conflict("the incident changed while this command ran", f"reload and retry ({e})")
         for e in stored:
             inc.apply(e)
-            self.metrics.inc("chabagan_events_total", {"type": e["type"]}, help="History events written")
+            if self.event_bus is not None:
+                self.event_bus.publish(e)
+            else:
+                self.metrics.inc("chabagan_events_total", {"type": e["type"]}, help="History events written")
         return inc
 
     def _projection(self, inc: Incident) -> dict:
@@ -145,6 +151,15 @@ class IncidentService:
         snap["outbox"] = self.store.outbox_items(incident_id, 20)
         snap["simulated_cluster"] = self.remediation.state(incident_id) if hasattr(self.remediation, "state") else None
         snap["running"] = incident_id in self._threads and self._threads[incident_id].is_alive()
+        from backend.domain.proof import build_decision_proof
+        proof = build_decision_proof(snap)
+        snap["decision_proof"] = {
+            "algorithm": proof["algorithm"],
+            "chain_head": proof["chain_head"],
+            "populated_links": proof["populated_links"],
+            "total_links": proof["total_links"],
+            "verification": proof["verification"],
+        }
         return snap
 
     def list(self, status=None, severity=None, service=None) -> list:
@@ -430,13 +445,22 @@ class IncidentService:
         return self.get(incident_id)
 
     def _replan(self, inc: Incident) -> dict:
+        from types import SimpleNamespace
         from backend.domain.safety import build_plan
+        from backend.domain.twin import simulate_counterfactuals
         bundle = self._bundle(inc)
         verification = inc.verification if inc.verification and not inc.verification.get("ok") else None
         a = dict(inc.attribution)
         if inc.decision.get("kind") == "corrected" and inc.decision.get("cause"):
             a["cause"], a["status"] = inc.decision["cause"], "attributed"
-        return build_plan(inc.id, a, inc.blast_radius, bundle.changes, self.cfg()["agent"], bundle.context, verification)
+        plan = build_plan(inc.id, a, inc.blast_radius, bundle.changes, self.cfg()["agent"], bundle.context, verification)
+        ev_proxy = SimpleNamespace(changes=bundle.changes, spans=bundle.spans, metrics=bundle.metrics)
+        twin = simulate_counterfactuals(ev_proxy, a, inc.blast_radius, inc.indicator, plan, bundle.context, bundle.decision_time)
+        twin_by_id = {s["action_id"]: s for s in twin.get("actions") or [] if s.get("action_id")}
+        for act in plan.get("actions") or []:
+            if act.get("action_id") in twin_by_id:
+                act["twin"] = twin_by_id[act["action_id"]]
+        return plan
 
     def edit_plan(self, incident_id: str, action_id: str, edits: dict, actor: str, role: str, rationale: str = "") -> dict:
         self.require(role, "plan", actor)
@@ -1042,7 +1066,7 @@ class IncidentService:
         return learning.calibration([self.load(r["id"]).snapshot() for r in self.store.list_incidents()])
 
     def review(self, incident_id: str) -> str:
-        return learning.post_incident_review(self.load(incident_id).snapshot())
+        return learning.post_incident_review(self.get(incident_id))
 
     def budget(self) -> dict:
         ledger = self.store.kv_get("budget_ledger", {})
@@ -1220,6 +1244,9 @@ class AgentTools:
 
     def changes(self) -> list:
         return self.inv.changes()
+
+    def injections(self) -> list:
+        return list(self.inv.ev.injections)
 
     def call(self, tool: str, args: dict) -> dict:
         with self.service.tracer.span("tool." + tool, {"incident": self.incident_id}):

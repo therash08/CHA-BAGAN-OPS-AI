@@ -11,6 +11,36 @@ services:
     objective: 0.999            # 99.9 %
     window_days: 30
     budgeting_method: occurrences   # occurrences | timeslices (R8)
+  ledger-service:
+    edge_path: true
+    measured_at: payments-api
+    objective: 0.9995
+    window_days: 30
+    budgeting_method: occurrences
+  kyc-service:
+    edge_path: true
+    measured_at: payments-api
+    objective: 0.999
+    window_days: 30
+    budgeting_method: occurrences
+  fx-rates-service:
+    edge_path: true
+    measured_at: payments-api
+    objective: 0.999
+    window_days: 30
+    budgeting_method: occurrences
+  settlement-service:
+    edge_path: false
+    internal_only: true
+    objective: 0.99
+    window_days: 30
+    budgeting_method: occurrences
+  notification-service:
+    edge_path: false
+    internal_only: true
+    objective: 0.99
+    window_days: 30
+    budgeting_method: occurrences
 
 # R1 exclusions (Strategy + Specification). Each rule explains itself.
 # match keys are request-observation fields; operators: eq (default), gt, lt, in.

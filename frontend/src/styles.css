@@ -569,3 +569,31 @@ table.data td.num { white-space: nowrap; }
   .graph-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .graph { min-width: 620px; }
 }
+
+/* ---------------------------------------------------------------- CAUSAL-SHIELD v2.0 UI */
+.causal-strip {
+  margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+  background: var(--bg-3); border: 1px solid var(--sep);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.falsify-row {
+  padding: 10px 12px; border-radius: 12px; background: var(--bg-3);
+  border: 1px solid var(--sep);
+}
+.guide-edge.falsified-dash { stroke: var(--red); stroke-dasharray: 5 5; stroke-width: 2; opacity: 0.75; }
+.twin-chart { width: 100%; min-width: 560px; height: auto; display: block; }
+.twin-grid { stroke: var(--sep); stroke-width: 1; opacity: 0.55; }
+.twin-line { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.2s ease, stroke-width 0.2s ease; }
+.twin-line.base { stroke: var(--red); stroke-width: 2.2; stroke-dasharray: 6 5; }
+.proof-hash {
+  padding: 10px 12px; border-radius: 10px; background: var(--bg-3); border: 1px solid var(--sep);
+  display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; word-break: break-all;
+}
+.proof-chain { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.proof-chain li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 8px; background: var(--bg-3); opacity: 0.65;
+}
+.proof-chain li.on { opacity: 1; border-left: 3px solid var(--green); }
+.resilience-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+.arch-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }

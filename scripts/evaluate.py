@@ -45,6 +45,7 @@ def main() -> None:
     jobs += [(f"variant:{p.stem}", f"advanced/variants/{p.name}", None) for p in variants]
 
     rows, sli_checked, sli_ok, attr_checked, attr_ok, stable = [], 0, 0, 0, 0, 0
+    falsified_total = recency_defeated = meta_detected = taint_ok = proof_ok = 0
     with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
         a, b = Container(var_dir=Path(d1)), Container(var_dir=Path(d2))
         for cid, fixture, exp in jobs:
@@ -58,6 +59,15 @@ def main() -> None:
             stable += same
             att = inc.get("attribution") or {}
             ind = (inc.get("indicator") or {}).get("indicator") or {}
+            cg = (att.get("causal_graph") or {}).get("summary") or {}
+            twin_meta = (att.get("counterfactual_twin") or {}).get("metastability") or {}
+            prov = att.get("provenance") or {}
+            dp = (inc.get("decision_proof") or {}).get("verification") or {}
+            falsified_total += int(cg.get("falsified_hypotheses") or 0)
+            recency_defeated += int(bool(cg.get("recency_bias_defeated")))
+            meta_detected += int(twin_meta.get("state") in ("metastable_storm", "at_risk"))
+            taint_ok += int(bool(prov.get("taint_isolated")))
+            proof_ok += int(bool(dp.get("valid")))
             sli = attr = "—"
             if exp and "user_visible" in exp:
                 uv = exp["user_visible"]
@@ -98,6 +108,8 @@ def main() -> None:
         f"| Attribution exact (object, field, change event) | {attr_ok} / {attr_checked} |",
         f"| Deterministic (two independent databases reach the same decision) | {stable} / {n} |",
         f"| Decisions | {', '.join(f'{k}: {v}' for k, v in sorted(counts.items()))} |",
+        f"| CAUSAL-SHIELD adversarial hypotheses falsified | {falsified_total} ({recency_defeated} recency-bias cases defeated) |",
+        f"| CAUSAL-SHIELD CaMeL taint isolated & SHA-256 proofs valid | {taint_ok} / {n} isolated · {proof_ok} / {n} valid · {meta_detected} metastable alerts |",
         "",
         "Declining to attribute is a decision, not a failure: the platform abstains when no change can produce the",
         "observed mechanism (selective prediction), instead of naming the most recent change.",

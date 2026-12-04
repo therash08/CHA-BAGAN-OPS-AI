@@ -193,12 +193,17 @@ def services(x_actor: str = Header(None), x_role: str = Header(None)):
 def slo(x_actor: str = Header(None), x_role: str = Header(None)):
     _read(x_actor, x_role)
     cfg = svc().cfg()["slo"]
-    name, s = next(iter(cfg["services"].items()))
-    return {"services": [{"id": f"SLO-{name}", "service": name, "objective": s["objective"], "window_days": s["window_days"],
-                          "budgeting_method": s.get("budgeting_method"), "exclusions": cfg.get("exclusions", []),
-                          "page_burn_rate": cfg["burn_rate_ladder"][0]["factor"], "page_windows": cfg["burn_rate_ladder"],
-                          "missing_history": cfg.get("missing_history"), "latency_sli": cfg.get("latency_sli"),
-                          "metric_path": cfg.get("metric_path")}],
+    all_svcs = [
+        {"id": f"SLO-{name}", "service": name, "edge_path": bool(s.get("edge_path", True)),
+         "internal_only": bool(s.get("internal_only", False)), "measured_at": s.get("measured_at"),
+         "objective": s["objective"], "window_days": s["window_days"],
+         "budgeting_method": s.get("budgeting_method"), "exclusions": cfg.get("exclusions", []),
+         "page_burn_rate": cfg["burn_rate_ladder"][0]["factor"], "page_windows": cfg["burn_rate_ladder"],
+         "missing_history": cfg.get("missing_history"), "latency_sli": cfg.get("latency_sli"),
+         "metric_path": cfg.get("metric_path")}
+        for name, s in cfg["services"].items()
+    ]
+    return {"services": all_svcs,
             "overrides": get_container().store.kv_get("config_overrides", {}), "budget": svc().budget(),
             "audit": get_container().store.kv_get("config_audit", [])[:20]}
 
@@ -387,6 +392,26 @@ def trajectory(incident_id: str, x_actor: str = Header(None), x_role: str = Head
     return {"incident": incident_id, "steps": inc.trajectory, "ai_status": (inc.attribution or {}).get("ai_status")}
 
 
+@app.get("/incidents/{incident_id}/proof")
+def decision_proof(incident_id: str, x_actor: str = Header(None), x_role: str = Header(None)):
+    _read(x_actor, x_role)
+    from backend.domain.proof import build_decision_proof
+    return build_decision_proof(svc().get(incident_id))
+
+
+@app.get("/incidents/{incident_id}/twin")
+def counterfactual_twin(incident_id: str, x_actor: str = Header(None), x_role: str = Header(None)):
+    _read(x_actor, x_role)
+    inc = svc().get(incident_id)
+    att = inc.get("attribution") or {}
+    return {
+        "incident": incident_id,
+        "causal_graph": att.get("causal_graph"),
+        "counterfactual_twin": att.get("counterfactual_twin"),
+        "provenance": att.get("provenance"),
+    }
+
+
 @app.get("/incidents/{incident_id}/stream")
 async def stream(incident_id: str, request: Request):
     """Server-sent events: one message whenever the incident's version changes (polling also works)."""
@@ -471,6 +496,31 @@ def prs(x_actor: str = Header(None), x_role: str = Header(None)):
 @app.get("/observability/spans")
 def spans(trace_id: Optional[str] = None, limit: int = Query(200, ge=1, le=2000)):
     return {"spans": get_container().tracer.recent(limit, trace_id), "instance": get_container().instance}
+
+
+@app.get("/observability/logs")
+def otel_logs(limit: int = Query(100, ge=1, le=500)):
+    return {"logs": get_container().logger.recent(limit), "instance": get_container().instance}
+
+
+@app.get("/architecture/resilience")
+def architecture_resilience():
+    from backend.adapters.resilience import RESILIENCE
+    from backend.domain.safety import GUARDS
+    snap = RESILIENCE.snapshot()
+    try:
+        from backend.app.service import _BREAKER
+        breaker_state = _BREAKER.b.state() if _BREAKER.b else "closed"
+    except Exception:
+        breaker_state = "closed"
+    return {
+        **snap,
+        "event_bus": get_container().event_bus.snapshot(),
+        "circuit_breakers": {"gemini": breaker_state},
+        "guardrail_layers": ["input", "output", "tool", "policy", "budget", "provenance"],
+        "safety_guards": sorted(GUARDS.keys()),
+        "instance": get_container().instance,
+    }
 
 
 def platform_state() -> dict:
@@ -581,6 +631,8 @@ def metrics():
     c = get_container()
     try:
         p = platform_state()
+        from backend.adapters.resilience import RESILIENCE
+        res = RESILIENCE.snapshot()
         g = {"chabagan_outbox_depth": [({}, p["outbox"]["depth"])],
              "chabagan_outbox_oldest_pending_age_seconds": [({}, p["outbox"]["oldest_pending_age_s"])],
              "chabagan_worker_heartbeat_age_seconds": [({}, p["worker"]["heartbeat_age_s"] if p["worker"]["heartbeat_age_s"] is not None else -1)],
@@ -592,6 +644,9 @@ def metrics():
              "chabagan_kill_switch": [({}, 1 if p["autonomy"].get("kill_switch") else 0)],
              "chabagan_platform_slo_objective": [({}, own_slo()["objective"])],
              "chabagan_platform_availability_ratio": [({"instance": c.instance}, own_slo()["availability"] if own_slo()["availability"] is not None else 1)],
+             "chabagan_bulkhead_in_flight": [({"adapter": k}, v["in_flight"]) for k, v in res["bulkheads"].items()],
+             "chabagan_bulkhead_rejected_total": [({"adapter": k}, v["rejected"]) for k, v in res["bulkheads"].items()],
+             "chabagan_retry_budget_denied_total": [({"adapter": k}, v["denied_total"]) for k, v in res["retry_budgets"].items()],
              "chabagan_state_store_up": [({"kind": c.store.kind}, 1)]}
     except StoreUnavailable:
         g = {"chabagan_state_store_up": [({"kind": c.store.kind}, 0)]}
@@ -601,6 +656,7 @@ def metrics():
 @app.get("/dashboard")
 def dashboard(x_actor: str = Header(None), x_role: str = Header(None)):
     _read(x_actor, x_role)
+    from backend.adapters.resilience import RESILIENCE
     p = platform_state()
     rows = get_container().store.list_incidents()
     per_service = {}
@@ -616,8 +672,10 @@ def dashboard(x_actor: str = Header(None), x_role: str = Header(None)):
                              "excluded": {e["id"]: e.get("removed") for e in ind.get("exclusions", [])}}
     http = {k[1]: v for k, v in get_container().metrics.counters.items() if k[0] == "chabagan_http_requests_total"}
     total = sum(http.values())
+    lat = get_container().metrics.percentiles("chabagan_http_request_seconds")
     return {"platform": p, "services": list(per_service.values()),
-            "api": {"instance": get_container().instance, "requests_served": total, "own_slo": own_slo()},
+            "api": {"instance": get_container().instance, "requests_served": total, "own_slo": own_slo(), "latency_ms": lat},
+            "resilience": RESILIENCE.snapshot(),
             "alerts": alerts()["alerts"]}
 
 

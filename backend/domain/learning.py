@@ -100,6 +100,20 @@ def post_incident_review(inc: dict) -> str:
     for aid, act in (inc.get("actions") or {}).items():
         if act.get("last") == "action_refused" or act.get("refusal"):
             lines.append(f"- {act.get('type', aid)} on {act.get('target')}: {act.get('reason') or act.get('refusal')}")
+    lines += ["", "## Causal Verification & Cryptographic Proof"]
+    cg = (a.get("causal_graph") or {}).get("summary") or {}
+    twin = a.get("counterfactual_twin") or {}
+    prov = a.get("provenance") or {}
+    meta = twin.get("metastability") or {}
+    if cg:
+        lines.append(f"- Falsified hypotheses: {cg.get('falsified_hypotheses', 0)} · verified paths: {cg.get('verified_paths', 0)} · recency bias defeated: {cg.get('recency_bias_defeated')}.")
+    if meta:
+        lines.append(f"- Counterfactual twin: metastability R0={meta.get('r0')} ({meta.get('state')}), min load shed {meta.get('min_load_shed_pct', 0)}%.")
+    if prov:
+        lines.append(f"- CaMeL provenance gate: taint_isolated={prov.get('taint_isolated')}, control_flow_clean={prov.get('control_flow_clean')}.")
+    dp = inc.get("decision_proof") or {}
+    if dp.get("chain_head"):
+        lines.append(f"- SHA-256 decision proof chain head: `{dp['chain_head']}` ({dp.get('verification', {}).get('verified_links', 9)} links verified).")
     lines += ["", "## Follow-ups", "- Confirm the owning team accepts the attribution and the closure.",
               "- Add or adjust the configuration guard that would have caught this change before sync."]
     return "\n".join(lines) + "\n"

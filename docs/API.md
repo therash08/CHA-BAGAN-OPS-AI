@@ -51,6 +51,8 @@ Two infrastructure errors fall outside that order:
 | GET | `/alerts` | The three 14B alerts and DeadMansSwitch: condition, window, recovery, firing, and the firing/clearing log |
 | GET | `/dashboard` | One projection for the UI's Platform page |
 | GET | `/observability/spans?trace_id=` | The platform's own spans (ring buffer). They are also exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
+| GET | `/observability/logs?limit=` | Structured OTel logs emitted via DomainEventBus; also exported to OTLP `/v1/logs` when configured |
+| GET | `/architecture/resilience` | Live snapshot of Section 19 Bulkheads, RetryBudgets, DomainEventBus subscribers, CircuitBreakers, 6 guardrail layers, and 11 safety guards |
 | GET | `/budget` | Error budget consumed and remaining |
 | GET | `/calibration` | R14: attribution precision, correct-abstention rate, evidence-path validity, corrections |
 | GET | `/notifications` | Notifications dispatched through the outbox |
@@ -77,7 +79,9 @@ Two infrastructure errors fall outside that order:
 | GET | `/incidents/{id}` | The full projection: indicator, attribution, plan, safety, verification, trajectory, history |
 | PATCH | `/incidents/{id}` | `{"severity": "SEV-2", "reason": "..."}`. A reason is required |
 | GET | `/incidents/{id}/observations?kind=&limit=&offset=` | The original observations, paged |
-| POST | `/incidents/{id}/attribution` | `{"decision": "confirm\|correct\|decline\|confirm_abstention", "change_event", "field", "rationale"}` |
+| POST | `/incidents/{id}/attribution` | `{"decision": "confirm\|correct\|decline\|confirm_abstention\|supply_input", "change_event", "field", "rationale", "input"}` |
+| GET | `/incidents/{id}/twin` | CAUSAL-SHIELD v2.0 5-layer causal DAG, adversarial falsification matrix, 15m Counterfactual Digital Twin, Little's Law cliffs & CaMeL provenance report |
+| GET | `/incidents/{id}/proof` | Self-verified 9-link SHA-256 Cryptographic Decision Proof Ledger (`chain_head`, `links`, `verification`) |
 | POST | `/incidents/{id}/plans` | Re-plans → 201 |
 | PATCH | `/incidents/{id}/plans/actions/{action_id}` | `{"edits": {"to_value": "150"}, "rationale": "..."}`. Stored as a correction; needs fresh approval |
 | POST | `/incidents/{id}/approvals` | `{"action_id": "...", "decision": "approve\|reject\|escalate", "reason"}`. Approver or admin |
@@ -101,6 +105,8 @@ Two infrastructure errors fall outside that order:
 | GET | `/revisions` | Configuration revisions |
 | GET | `/autonomy` | Global level, kill switch, per-incident overrides |
 | PUT | `/autonomy` | Admin. `{"level": "L2"}`, `{"kill_switch": true}`, `{"level": "L3", "incident": "INC-..."}` |
+| POST | `/alerts/ingest` | Scenario O multi-service alert coalescing into one upstream incident within `window_seconds` |
+| POST | `/ai/classify-log` | Classify an unstructured Envoy/proxy log line with `<untrusted>` injection scan & deterministic rules cross-check |
 | PUT | `/admin/telemetry` | Admin, audited drill. `{"down": ["primary"]}`, `{"down": ["primary", "secondary"]}`, `{"down": []}` |
 | POST | `/admin/reset` | Admin. Clears demo state |
 
