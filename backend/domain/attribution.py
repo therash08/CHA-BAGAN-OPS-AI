@@ -284,7 +284,9 @@ def rank_candidates(ev: EvidenceSet, mech: dict, mech_cfg: dict, decision_time, 
                     reasons.append("took effect just after the detected onset")
                 mins = (((onset or decision_time) - eff).total_seconds() / 60) if eff else None
                 for cor in corrections or []:
-                    if cor.get("mechanism") == mechanism and cor.get("field") and c.field == cor["field"]:
+                    # a correction is evidence about one service's configuration, not a global preference
+                    same_service = not cor.get("target") or not target or normalise_service(cor["target"]) == normalise_service(target)
+                    if cor.get("mechanism") == mechanism and cor.get("field") and c.field == cor["field"] and same_service:
                         score += 5
                         reasons.append(f"operator correction {cor['id']} prefers {cor['field']} for {mechanism}")
                 scored.append({"event": c, "score": score, "reasons": reasons, "minutes_before_onset": mins})

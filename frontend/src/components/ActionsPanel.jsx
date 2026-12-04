@@ -259,6 +259,12 @@ export function VerificationPanel({ incident, refresh, toast }) {
               {v.action_type && <span className="small muted">after {v.action_type}</span>}
             </div>
             <p>{v.reason}</p>
+            {v.confidence && (
+              <p className="small muted">
+                Statistical check ({v.confidence.method}): {fmtPct(v.confidence.error_rate_upper, 3)} upper bound vs {fmtPct(v.confidence.allowed, 3)} allowed
+                over {Number(v.confidence.requests).toLocaleString()} requests — {v.confidence.confident ? "recovery is shown, not just observed" : "not enough traffic to show recovery yet"}.
+              </p>
+            )}
             {(v.samples || []).length > 0 && (
               <div className="table-scroll">
                 <table className="data">

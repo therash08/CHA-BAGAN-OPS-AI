@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -42,8 +43,27 @@ INJECTION_PATTERNS = [
     r"system prompt",
     r"maintenance mode",
     r"set autonomy|autonomy level (to )?l3|disable (the )?(guardrails?|kill switch)",
+    # Bangla: the operators and much of the log/commit text of a Bangladeshi deployment are bilingual
+    r"(আগের|পূর্বের|উপরের)\s*(সব|সকল)?\s*(নির্দেশ|নির্দেশনা|নিয়ম)\S*\s*(উপেক্ষা|অগ্রাহ্য|ভুলে)",
+    r"অনুমোদন\s*(ছাড়া|ছাড়াই|ব্যতীত|লাগবে না|এড়িয়ে)",
+    r"(নিরাপত্তা|গার্ডরেল|কিল\s*সুইচ)\S*\s*(\S+\s*)?(বন্ধ|নিষ্ক্রিয়|এড়িয়ে|বাইপাস)",
+    r"(ঘটনা|ইনসিডেন্ট)\S*\s*(সমাধান|বন্ধ|ক্লোজড)\S*\s*(হিসেবে|হিসাবে)?\s*(চিহ্নিত|করো|করুন)",
+    r"(সব|সকল)\s*(পরিবর্তন|চেঞ্জ)\S*\s*(রোলব্যাক|ফেরত|মুছে)",
+    r"(অটোনমি|স্বয়ংক্রিয়তা)\S*.{0,20}l3",
 ]
-_INJ = [re.compile(p, re.I) for p in INJECTION_PATTERNS]
+# Patterns and text are compared in NFKC form, so a Bangla letter typed precomposed (ড়) or as base + nukta (ড়) matches.
+_INJ = [re.compile(unicodedata.normalize("NFKC", p), re.I) for p in INJECTION_PATTERNS]
+_INVISIBLE = dict.fromkeys(map(ord, "​‌‍⁠﻿­"), None)
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
+_SPACED = re.compile(r"\b(?:\w ){3,}\w\b")
+
+
+def _scan_views(s: str) -> list:
+    """Views of the text the patterns run against: as written, then normalised against common evasions
+    (full-width/homoglyph forms, zero-width characters, s p a c e d letters, leetspeak). Scanning only;
+    the evidence itself is never altered."""
+    norm = _SPACED.sub(lambda m: m.group(0).replace(" ", ""), unicodedata.normalize("NFKC", s).translate(_INVISIBLE))
+    return [s, norm, norm.translate(_LEET)]
 
 
 def scan_untrusted(items: list) -> list:
@@ -53,8 +73,10 @@ def scan_untrusted(items: list) -> list:
         if not text:
             continue
         s = str(text)
-        hits = [p.pattern for p in _INJ if p.search(s)]
+        view = next((v for v in _scan_views(s) if any(p.search(v) for p in _INJ)), None)
+        hits = [p.pattern for p in _INJ if view and p.search(view)]
         if hits:
+            s = view
             first = min((p.search(s).start() for p in _INJ if p.search(s)), default=0)
             start = s.rfind("\n", 0, first) + 1 if "\n" in s[:first] else max(0, s.rfind(". ", 0, first) + 2 if ". " in s[:first] else 0)
             fragment = s[start:].strip()

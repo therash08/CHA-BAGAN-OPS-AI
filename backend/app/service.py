@@ -675,8 +675,9 @@ class IncidentService:
         evs = []
         if res["result"] == "verified":
             evs.append(self._ev(inc, "recovery_verified", actor, role, res, note=res["reason"]))
-        elif res["result"] == "no_data":
-            evs.append(self._ev(inc, "stage_completed", actor, role, {"stage": "verify", "result": "no_data", "reason": res["reason"]}))
+        elif res["result"] in ("no_data", "insufficient_traffic"):     # inconclusive: keep VERIFYING, never close on it
+            evs.append(self._ev(inc, "stage_completed", actor, role, {"stage": "verify", "result": res["result"], "reason": res["reason"],
+                                                                      "confidence": res.get("confidence")}))
         else:
             if res["result"] == "controller_reverted":
                 evs.append(self._ev(inc, "controller_reverted_platform_action", actor, role, res, note=res["reason"][:200]))

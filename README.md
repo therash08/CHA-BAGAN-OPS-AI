@@ -11,6 +11,7 @@ Each stage records its reason and its evidence. A bounded AI agent proposes; cod
 
 | | |
 |---|---|
+| Replay evaluation of every scenario | [`docs/EVALUATION.md`](docs/EVALUATION.md) (`python scripts/evaluate.py`) |
 | Status of every requirement | [`docs/REQUIREMENT_MATRIX.md`](docs/REQUIREMENT_MATRIX.md) (honest labels: VERIFIED / IMPLEMENTED BUT NOT VERIFIED / PARTIAL / MISSING / BLOCKED) |
 | Architecture, C4, patterns | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/adr/`](docs/adr/) |
 | Test evidence (environment, steps, expected vs observed) | [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md) |

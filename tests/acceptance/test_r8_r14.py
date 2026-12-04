@@ -70,3 +70,21 @@ def test_r14_correction_changes_a_later_decision(container):
     later = svc.replay(fixture, "alice", "responder", reasoning="rules")["attribution"]
     assert later["applied_corrections"], "the earlier correction was applied to the later decision"
     assert later["cause"]["field"] == other.field != cause["field"]
+
+
+def test_r14_correction_is_scoped_to_the_service_it_was_made_for(container):
+    """A correction learned on one service must not re-rank the same mechanism on another service."""
+    svc = container.service
+    fixture = "corrected/scenario-A.compact.json"
+    first = svc.replay(fixture, "alice", "responder", reasoning="rules")
+    cause = first["attribution"]["cause"]
+    bundle = svc._bundle(svc.load(first["id"]))
+    other = next(c for c in bundle.changes if c.change_id == cause["change_event"] and c.field and c.field != cause["field"])
+    svc.attribution_decision(first["id"], {"decision": "correct", "change_event": other.change_id, "field": other.field,
+                                            "rationale": "operator knows this field"}, "carol", "approver")
+    rules = container.store.kv_get("corrections", [])
+    assert rules[0]["target"] == first["attribution"]["target_service"]
+    container.store.kv_set("corrections", [{**r, "target": "some-other-service"} for r in rules])
+    later = svc.replay(fixture, "alice", "responder", reasoning="rules")["attribution"]
+    assert not later["applied_corrections"]
+    assert later["cause"]["field"] == cause["field"]

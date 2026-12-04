@@ -111,7 +111,7 @@ export function ReplaySheet({ open, onClose, onCreated, toast }) {
   );
 }
 
-export default function IncidentList({ onOpen, toast, reloadKey }) {
+export default function IncidentList({ onOpen, onOpenGuide, toast, reloadKey }) {
   const [rows, setRows] = useState(null);
   const [view, setView] = useState("open");
   const [replay, setReplay] = useState(false);
@@ -143,7 +143,10 @@ export default function IncidentList({ onOpen, toast, reloadKey }) {
           <h1>{tr(lang, "incidentsTitle")}</h1>
           <p className="muted">{tr(lang, "incidentsSub")}</p>
         </div>
-        <button className="btn primary" onClick={() => setReplay(true)}>{tr(lang, "newInvestigation")}</button>
+        <div className="row gap-s wrap">
+          {onOpenGuide && <button className="btn" onClick={onOpenGuide}>{tr(lang, "openGuideBtn")}</button>}
+          <button className="btn primary" onClick={() => setReplay(true)}>{tr(lang, "newInvestigation")}</button>
+        </div>
       </header>
       <Segmented label="Incident filter" value={view} onChange={setView} options={[
         { id: "attention", label: tr(lang, "filterNeedsYou"), count: counts.attention },

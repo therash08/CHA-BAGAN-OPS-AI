@@ -9,7 +9,6 @@ the incident goes to manual review with the original observations preserved.
 """
 from __future__ import annotations
 
-from typing import Optional
 import json
 import os
 import re
@@ -17,6 +16,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from typing import Optional
 
 from backend.domain.agent import ReasoningReply
 from backend.domain.guardrails import TOOL_SCHEMAS, wrap_untrusted
@@ -88,6 +88,12 @@ FLASH_FALLBACKS = [
 ]
 _WORKING_MODEL: Optional[str] = None
 _MODEL_HINT_RE = re.compile(r"\bmodels/([A-Za-z0-9._-]+)")
+_NOT_FOR_REASONING = ("preview", "exp", "tts", "image", "audio", "live", "embedding", "thinking")
+
+
+def _version(model: str) -> tuple:
+    v = re.search(r"gemini-(\d+)(?:\.(\d+))?", model)
+    return (int(v.group(1)), int(v.group(2) or 0)) if v else (0, 0)
 
 
 class GeminiReasoning:
@@ -151,10 +157,11 @@ class GeminiReasoning:
                         discovered.append(name)
             except Exception:
                 pass
-        flash_lite = [m for m in reversed(discovered) if "flash-lite" in m.lower()]
-        flash_any = [m for m in reversed(discovered) if "flash" in m.lower() and m not in flash_lite]
+        # only text-reasoning flash models, newest version first (lite before full within a version)
+        stable = sorted((m for m in discovered if "flash" in m.lower() and not any(x in m.lower() for x in _NOT_FOR_REASONING)),
+                        key=lambda m: (_version(m), "lite" in m.lower()), reverse=True)
         ordered: list[str] = []
-        for m in (hinted or []) + flash_lite + flash_any + FLASH_FALLBACKS + discovered:
+        for m in (hinted or []) + stable + FLASH_FALLBACKS + discovered:
             if m and m not in ordered:
                 ordered.append(m)
         return ordered

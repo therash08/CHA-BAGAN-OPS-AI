@@ -15,7 +15,7 @@ Evidence labels (14D): *implemented*, *simulated*, *measured*, *proposed*.
 Last verified run: **2026-12-04**.
 
 - Python 3.13.18, PostgreSQL 16.15, nginx (Ubuntu 24.04), Node 22.
-- Tests: `pytest` gave **102 passed, 7 skipped** (SQLite). The PostgreSQL integration suite gave **36 passed**.
+- Tests: `pytest` gave **128 passed, 7 skipped** (SQLite). The PostgreSQL integration suite gave **36 passed**.
 - An independent judge review (dated 2026-12-04, kept in the team's records, not in this tree) found four
   confirmed defects, each verified against this code and fixed with a regression test in commits after
   `c2f1a4c`: the error-budget ledger double-charging a repeated replay (R1), the dashboard page alert

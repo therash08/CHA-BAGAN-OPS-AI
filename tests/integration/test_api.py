@@ -217,12 +217,26 @@ class _Fake(BaseHTTPRequestHandler):
     status = 200
     reject_thinking = False
     fail_first_503 = False
+    available = None          # set of model names the fake API serves; None serves any model
+    listed: list = []         # what GET /models returns
+
+    def do_GET(self):  # noqa: N802
+        data = json.dumps({"models": _Fake.listed}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         _Fake.seen.append({"path": self.path, "key": self.headers.get("x-goog-api-key"), "body": body})
+        model = self.path.split("/models/")[-1].split(":")[0]
         if _Fake.fail_first_503 and len(_Fake.seen) == 1:
             self.send_response(503)
+            self.end_headers()
+            return
+        if _Fake.available is not None and model not in _Fake.available:
+            self.send_response(404)
             self.end_headers()
             return
         if _Fake.reject_thinking and "thinkingConfig" in body.get("generationConfig", {}):
@@ -250,7 +264,7 @@ class _Fake(BaseHTTPRequestHandler):
 def fake_gemini(monkeypatch):
     srv = HTTPServer(("127.0.0.1", 0), _Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    _Fake.seen, _Fake.status, _Fake.reject_thinking, _Fake.fail_first_503 = [], 200, False, False
+    _Fake.seen, _Fake.status, _Fake.reject_thinking, _Fake.available, _Fake.listed, _Fake.fail_first_503 = [], 200, False, None, [], False
     from backend.app import service
     service._BREAKER.b = None
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
@@ -284,6 +298,21 @@ def test_gemini_flash_calls_disable_thinking_and_fall_back_if_rejected(svc, fake
     assert inc["ai_status"]["status"] == "ok"
     bodies = [c["body"]["generationConfig"] for c in fake_gemini.seen[:2]]
     assert "thinkingConfig" in bodies[0] and "thinkingConfig" not in bodies[1]
+
+
+def test_gemini_retired_model_falls_back_to_a_model_the_api_lists(svc, fake_gemini, monkeypatch):
+    """Google retires models; the configured one and every name the adapter knows can 404 at once.
+    The fallback must use what the models API says is available, even with Vercel's single retry."""
+    monkeypatch.setenv("VERCEL", "1")
+    gen = ["generateContent"]
+    fake_gemini.listed = [{"name": "models/gemini-9.5-flash-preview-tts", "supportedGenerationMethods": gen},
+                          {"name": "models/text-embedding-9", "supportedGenerationMethods": ["embedContent"]},
+                          {"name": "models/gemini-9.0-flash", "supportedGenerationMethods": gen},
+                          {"name": "models/gemini-9.5-flash", "supportedGenerationMethods": gen}]
+    fake_gemini.available = {"gemini-9.0-flash", "gemini-9.5-flash", "gemini-9.5-flash-preview-tts"}
+    inc = svc.replay(A, "alice", "responder", reasoning="gemini")
+    assert inc["ai_status"]["status"] == "ok", inc["ai_status"]
+    assert inc["ai_status"]["adapter"] == "gemini:gemini-9.5-flash"        # newest stable flash, not the TTS preview
 
 
 def test_gemini_503_overloaded_fails_over_to_next_flash_model(svc, fake_gemini):

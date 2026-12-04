@@ -507,6 +507,34 @@ table.diff .new, .new { color: var(--green); font-weight: 600; }
 .q { min-width: 260px; }
 table.data td.num { white-space: nowrap; }
 .lead, .kv > span, .tl-text, .step-thought, .step-result, .note { overflow-wrap: anywhere; }
+/* ---------------------------------------------------------------- interactive AI guide */
+.guide-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+.guide-pill {
+  min-height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--sep);
+  background: var(--bg-2); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.guide-pill.done { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, transparent); }
+.guide-pill.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.guide-canvas-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 4px 0 12px; background: var(--bg-3); border-radius: 14px; padding: 10px; }
+.guide-svg { width: 100%; min-width: 600px; height: auto; display: block; }
+.guide-edge { fill: none; stroke: var(--sep); stroke-width: 2.2; transition: stroke 0.25s ease; }
+.guide-edge.active { stroke: var(--blue); stroke-width: 2.8; }
+.guide-edge.hot { stroke: var(--red); stroke-width: 3; }
+.guide-edge.learn { stroke: var(--green); stroke-width: 2.8; }
+.flow-dash { stroke-dasharray: 8 6; animation: dashFlow 1.2s linear infinite; }
+@keyframes dashFlow { to { stroke-dashoffset: -28; } }
+.guide-node rect { fill: var(--bg-2); stroke: var(--sep); stroke-width: 1.5; transition: stroke 0.25s ease, fill 0.25s ease; }
+.guide-node.hl rect { fill: var(--blue-bg); stroke: var(--blue); stroke-width: 2.2; }
+.guide-node.sym rect { fill: var(--orange-bg); stroke: var(--orange); stroke-width: 2.2; }
+.guide-node.cause rect { fill: var(--red-bg); stroke: var(--red); stroke-width: 2.4; }
+.guide-node.ok rect { fill: var(--green-bg); stroke: var(--green); stroke-width: 2; }
+.gn-t { font: 650 12.5px var(--font); fill: var(--text); }
+.gn-s { font: 10.5px var(--font); fill: var(--text-2); }
+.ring-pulse { fill: none !important; stroke: var(--red) !important; stroke-width: 2 !important; opacity: 0.6; animation: ringPulse 1.5s ease-out infinite; }
+@keyframes ringPulse { 0% { opacity: 0.75; } 100% { opacity: 0.1; } }
+@media (prefers-reduced-motion: reduce) { .flow-dash, .ring-pulse { animation: none !important; } }
+
 @media (max-width: 760px) {
   .quick-steps { grid-template-columns: 1fr; }
   .graph-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
