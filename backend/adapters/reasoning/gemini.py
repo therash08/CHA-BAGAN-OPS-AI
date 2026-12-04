@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Optional
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -68,13 +69,14 @@ class AIUnavailable(RuntimeError):
 
 
 FLASH_FALLBACKS = [
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash",
     "gemini-flash-latest",
+    "gemini-2.5-flash-lite",
 ]
 _WORKING_MODEL: Optional[str] = None
+_MODEL_HINT_RE = re.compile(r"\bmodels/([A-Za-z0-9._-]+)")
 
 
 class GeminiReasoning:
@@ -89,7 +91,7 @@ class GeminiReasoning:
         self.endpoint = ep
         self._env_pinned = bool(env_model)
         self._is_default_host = "generativelanguage.googleapis.com" in ep
-        raw_model = env_model or (_WORKING_MODEL if self._is_default_host and _WORKING_MODEL else None) or g.get("model") or "gemini-2.5-flash-lite"
+        raw_model = env_model or (_WORKING_MODEL if self._is_default_host and _WORKING_MODEL else None) or g.get("model") or "gemini-3.5-flash-lite"
         self.model = str(raw_model).strip().removeprefix("models/")
         self.timeout = float(g.get("timeout_seconds", 6))
         if os.environ.get("VERCEL"):
@@ -120,7 +122,7 @@ class GeminiReasoning:
             pass
         return f"HTTP {code}{detail}"
 
-    def _discover_models(self, query_api: bool = True) -> list[str]:
+    def _discover_models(self, query_api: bool = True, hinted: list[str] = None) -> list[str]:
         discovered: list[str] = []
         if query_api:
             try:
@@ -138,9 +140,10 @@ class GeminiReasoning:
                         discovered.append(name)
             except Exception:
                 pass
-        flash_discovered = [m for m in discovered if "flash" in m.lower() and m not in FLASH_FALLBACKS]
+        flash_lite = [m for m in reversed(discovered) if "flash-lite" in m.lower()]
+        flash_any = [m for m in reversed(discovered) if "flash" in m.lower() and m not in flash_lite]
         ordered: list[str] = []
-        for m in FLASH_FALLBACKS + flash_discovered + discovered:
+        for m in (hinted or []) + flash_lite + flash_any + FLASH_FALLBACKS + discovered:
             if m and m not in ordered:
                 ordered.append(m)
         return ordered
@@ -184,8 +187,10 @@ class GeminiReasoning:
             is_retryable = (code in (404, 429, 503)) or isinstance(e, TimeoutError)
             if is_retryable:
                 tried = {self.model}
+                detail_str = self._http_error_detail(e)
+                hinted = [m for m in _MODEL_HINT_RE.findall(detail_str) if m not in tried] if code == 404 else []
                 max_fallbacks = 1 if (isinstance(e, TimeoutError) and os.environ.get("VERCEL")) else 3
-                candidates = [m for m in self._discover_models(query_api=(code == 404)) if m not in tried][:max_fallbacks]
+                candidates = [m for m in self._discover_models(query_api=(code == 404), hinted=hinted) if m not in tried][:max_fallbacks]
                 last_err: Exception = e
                 for cand in candidates:
                     tried.add(cand)
@@ -203,7 +208,7 @@ class GeminiReasoning:
                         if not ((ce_code in (404, 429, 503)) or isinstance(ce, TimeoutError)):
                             break
                 self.breaker.failure()
-                raise AIUnavailable(f"{label}: {self._http_error_detail(last_err)}") from None
+                raise AIUnavailable(f"{label}: {detail_str if last_err is e else self._http_error_detail(last_err)}") from None
             self.breaker.failure()
             raise AIUnavailable(f"{label}: {self._http_error_detail(e)}") from None
 
