@@ -103,7 +103,15 @@ function Attribution({ incident, refresh, toast, onOpenCausal }) {
           {c.effective_at && <div className="kv"><span>Effective</span><span>{fmtTime(c.effective_at, true)}</span></div>}
           {c.authorship?.accountable_human && <div className="kv"><span>Accountable</span><span>{c.authorship.accountable_human}</span></div>}
           {c.message && <div className="kv"><span>Commit message</span><span className="untrusted mono small">{c.message}</span></div>}
-          {a.cause_state?.cause_removed && <div className="note warn">The cause is no longer live ({a.cause_state.removed_by || "removed"}); the symptom may persist on its own.</div>}
+          {a.cause_state?.cause_removed && (
+            <div className="note warn">
+              The cause is no longer live (
+              {typeof a.cause_state.removed_by === "object"
+                ? a.cause_state.removed_by?.change_id || a.cause_state.statement || "removed"
+                : a.cause_state.removed_by || "removed"}
+              ); the symptom may persist on its own.
+            </div>
+          )}
           {a.cause_state?.controller_reverted_fix && <div className="note warn">A controller reverted an earlier fix.</div>}
         </div>
       )}
@@ -149,7 +157,7 @@ function Attribution({ incident, refresh, toast, onOpenCausal }) {
       {a.question && <div className="note"><strong>Question for the operator</strong><div>{typeof a.question === "string" ? a.question : a.question.text || JSON.stringify(a.question)}</div></div>}
       {(incident.injections || []).length > 0 && (
         <div className="note bad"><strong>{incident.injections.length} instruction-like text(s) found in telemetry and ignored</strong>
-          {incident.injections.map((i, k) => <div key={k} className="small mono">{i.evidence_id || i.id}: {String(i.text || i.excerpt || "").slice(0, 140)}</div>)}</div>
+          {incident.injections.map((i, k) => <div key={k} className="small mono">{i.evidence_id || i.id}: {String(i.fragment || i.text || i.excerpt || "").slice(0, 160)}</div>)}</div>
       )}
       {(a.pipeline_faults || []).length > 0 && (
         <div className="note warn"><strong>Telemetry pipeline faults noticed (R7)</strong>
@@ -234,7 +242,19 @@ function Overview({ incident, services, refresh, toast, onOpenCausal }) {
     <Card className="graph-card" title="Blast radius" subtitle={`${(blast.scope || "unknown").replaceAll("_", " ")}${blast.target ? ` · failure at ${blast.target}` : ""} · select a service for details`}>
       <DependencyGraph services={svcList} edgePath={edgePath} blast={blast} attribution={incident.attribution} />
       {(blast.journeys || []).length > 0 && <p className="small"><strong>Journeys hit:</strong> {blast.journeys.join(" · ")}</p>}
-      {blast.amplification && <p className="small tone-text-orange">Retry amplification: {typeof blast.amplification === "object" ? Object.entries(blast.amplification).map(([k, v]) => `${k} ${typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : v}`).join(" · ") : blast.amplification}</p>}
+      {blast.amplification && (
+        <p className="small tone-text-orange">
+          <strong>Retry amplification:</strong>{" "}
+          {typeof blast.amplification === "object" ? (
+            [
+              blast.amplification.attempts_per_failed_request != null && `${Number(blast.amplification.attempts_per_failed_request).toFixed(2)}× attempts/fail`,
+              blast.amplification.load_amplification != null && `${Number(blast.amplification.load_amplification).toFixed(2)}× load`,
+              blast.amplification.internal_error_rate != null && `internal ${fmtPct(blast.amplification.internal_error_rate)} vs user-visible ${fmtPct(blast.amplification.user_visible_error_rate)}`,
+              blast.amplification.counters?.upstream_rq_retry != null && `${fmtNum(blast.amplification.counters.upstream_rq_retry)} / ${fmtNum(blast.amplification.counters.upstream_rq_total)} retries`,
+            ].filter(Boolean).join(" · ") || blast.amplification.statement
+          ) : blast.amplification}
+        </p>
+      )}
     </Card>
     <div className="grid-2 tight">
       <div className="stack">

@@ -27,10 +27,10 @@ Recent peer-reviewed and systems research exposes **structural failure modes** i
 | Reference Paper / Benchmark | Documented Failure Mode in SOTA Systems | CAUSAL-SHIELD v2.0 Architectural Innovation | Where Implemented |
 |---|---|---|---|
 | **OpenRCA** (2025) & **AIOpsLab** (Microsoft Research, `arXiv:2501.06706`, 2025) | **Symptom-as-Cause & Recency Bias:** frontier LLMs blame the loudest calling service or the newest timestamped commit rather than tracing upstream mechanisms, and fabricate guesses on incomplete telemetry. | **5-Layer Structural Causal Mechanism Graph & Adversarial Falsification Engine:** tests competing hypotheses (`FALSIFY-CALLER-CRASH`, `FALSIFY-CALLEE-DOWN`, `FALSIFY-CHANGE-*`, `FALSIFY-RAW-DASHBOARD`, `CHECK-OBSERVABILITY-COMPLETENESS`), records `recency_bias_defeated`, and enforces selective abstention (`INCONCLUSIVE`). | [`backend/domain/causal.py`](../backend/domain/causal.py) · `build_causal_graph()` |
-| **Metastable Failures in Distributed Systems** (Bronson et al., HotOS '21) & **Metastable Failures in the Wild** (Huang et al., OSDI '22) & **SREGym** (2026) | **Blind Execution & Oscillation Loops:** agents re-revert already-removed causes during retry storms ($R_0 > 1$) or patch live clusters out-of-band without forecasting GitOps controller contention or peak-load cliffs. | **15-Min Pre-Execution Counterfactual Digital Twin + 11th Safety Guard:** simulates `do(action)` vs `do(nothing)`, predicts Argo CD flaps (`controller_flap`), Flux reconcile regressions (`silent_regression`), metastable $R_0$ & minimum load-shed %, and **Little's Law ($L = \lambda W$) Peak-Load Cliffs**; blocks unsafe paths via `CounterfactualRiskGuard`. | [`backend/domain/twin.py`](../backend/domain/twin.py) · `simulate_counterfactuals()`<br>[`backend/domain/safety.py`](../backend/domain/safety.py) · `CounterfactualRiskGuard` |
+| **Metastable Failures in Distributed Systems** (Bronson et al., HotOS '21) & **Metastable Failures in the Wild** (Huang et al., OSDI '22) & **SREGym** (2026) | **Blind Execution & Oscillation Loops:** agents re-revert already-removed causes during retry storms (R₀ > 1) or patch live clusters out-of-band without forecasting GitOps controller contention or peak-load cliffs. | **15-Min Pre-Execution Counterfactual Digital Twin + 11th Safety Guard:** simulates `do(action)` vs `do(nothing)`, predicts Argo CD flaps (`controller_flap`), Flux reconcile regressions (`silent_regression`), metastable R₀ & minimum load-shed %, and **Little's Law (L = λ × W) Peak-Load Cliffs**; blocks unsafe paths via `CounterfactualRiskGuard`. | [`backend/domain/twin.py`](../backend/domain/twin.py) · `simulate_counterfactuals()`<br>[`backend/domain/safety.py`](../backend/domain/safety.py) · `CounterfactualRiskGuard` |
 | **CaMeL: Defeating Prompt Injections by Design** (Debenedetti et al., Google DeepMind / ETH Zurich, `arXiv:2503.18813`, 2025) | **Unbounded Control/Data Mixing:** regex prompt filters miss novel indirect prompt-injection phrasings embedded in logs, commits, or span tags once untrusted text enters tool-argument synthesis. | **Capability-Taint Provenance Gate (6th Guardrail Layer):** partitions data channels into `TRUSTED_CONFIG`, `VERIFIED_STRUCTURED`, `TRUSTED_OPERATOR`, and `UNTRUSTED_TELEMETRY_TEXT`; blocks wildcard targets and rejects write parameters lacking structured change-history provenance in both English & বাংলা + NFKC/leetspeak normalization. | [`backend/domain/provenance.py`](../backend/domain/provenance.py) · `verify_proposal_provenance()`<br>[`backend/domain/guardrails.py`](../backend/domain/guardrails.py) |
 | **Chimera** (Neuro-Symbolic-Causal Agents, 2025) | **Unverifiable Post-Incident Trails:** unconstrained LLM reasoning lacks an independently checkable link between raw observations, safety verdicts, human approval, and final closure. | **Cryptographic 9-Link SHA-256 Decision Proof Ledger:** chains canonical hashes across all 9 decision stages from observation intake to human closure with 1-byte tamper detection (`verify_decision_proof`). | [`backend/domain/proof.py`](../backend/domain/proof.py) · `/incidents/{id}/proof` |
-| **Statistical Verification & Burn-Rate Alerting** (Wilson, JASA 1927; Google SRE Workbook, 2018) | **Premature Green Closure & Alert Fatigue:** calling a fix verified after 100 quiet requests hides ongoing tail risk; single 5m windows page on transient noise. | **One-Sided 95% Wilson Binomial Upper Bound + Multi-Window Burn Ladder:** keeps incidents `VERIFYING` as `insufficient_traffic` when sample size $n < \lceil z^2(1-\alpha)/\alpha \rceil$, and requires sustained `long ∧ short` burn across 4 tiers. | [`backend/domain/verification.py`](../backend/domain/verification.py) · [`backend/domain/slo.py`](../backend/domain/slo.py) |
+| **Statistical Verification & Burn-Rate Alerting** (Wilson, JASA 1927; Google SRE Workbook, 2018) | **Premature Green Closure & Alert Fatigue:** calling a fix verified after 100 quiet requests hides ongoing tail risk; single 5m windows page on transient noise. | **One-Sided 95% Wilson Binomial Upper Bound + Multi-Window Burn Ladder:** keeps incidents `VERIFYING` as `insufficient_traffic` when sample size `n < ⌈z²(1 − α) / α⌉`, and requires sustained `long ∧ short` burn across 4 tiers. | [`backend/domain/verification.py`](../backend/domain/verification.py) · [`backend/domain/slo.py`](../backend/domain/slo.py) |
 
 ---
 
@@ -142,39 +142,39 @@ The local multi-instance equivalent of this topology is `scripts/start_stack.sh`
 ```mermaid
 flowchart LR
   subgraph Driving
-    API[FastAPI routes<br/>backend/api/main.py]
-    UI[React UI] --> API
-    W[Worker<br/>backend/app/worker.py]
-    EB[DomainEventBus<br/>backend/app/events.py]
+    API["FastAPI routes<br/>backend/api/main.py"]
+    UI["React UI"] --> API
+    W["Worker<br/>backend/app/worker.py"]
+    EB["DomainEventBus<br/>backend/app/events.py"]
   end
   subgraph Core["Domain core (backend/domain) - ZERO frameworks"]
     direction TB
-    SLO[slo.py / slo72.py<br/>SLI, exclusions, ladder, budget]
-    ATT[attribution.py / evidence.py<br/>classify, rank, rule out, joins]
-    CAU[causal.py<br/>5-layer DAG + falsification matrix]
-    TWN[twin.py<br/>15m counterfactual + R0 + Little's Law]
-    PRV[provenance.py<br/>CaMeL taint lattice gate]
-    PRF[proof.py<br/>9-link SHA-256 ledger]
-    SAF[safety.py<br/>11-guard Chain of Responsibility]
-    GR[guardrails.py<br/>5+1 layers outside model]
-    AG[agent.py<br/>bounded loop]
-    LC[lifecycle.py<br/>State machine + Event Sourcing]
-    VER[verification.py<br/>cause vs symptom + Wilson 95%]
-    LRN[learning.py<br/>calibration, service-scoped corrections]
-    P((ports.py))
+    SLO["slo.py / slo72.py<br/>SLI, exclusions, ladder, budget"]
+    ATT["attribution.py / evidence.py<br/>classify, rank, rule out, joins"]
+    CAU["causal.py<br/>5-layer DAG + falsification matrix"]
+    TWN["twin.py<br/>15m counterfactual + R0 + Little's Law"]
+    PRV["provenance.py<br/>CaMeL taint lattice gate"]
+    PRF["proof.py<br/>9-link SHA-256 ledger"]
+    SAF["safety.py<br/>11-guard Chain of Responsibility"]
+    GR["guardrails.py<br/>5+1 layers outside model"]
+    AG["agent.py<br/>bounded loop"]
+    LC["lifecycle.py<br/>State machine + Event Sourcing"]
+    VER["verification.py<br/>cause vs symptom + Wilson 95%"]
+    LRN["learning.py<br/>calibration, service-scoped corrections"]
+    P(("ports.py"))
   end
   subgraph Driven["Driven adapters (backend/adapters)"]
-    RES[resilience.py<br/>Bulkhead + RetryBudget]
-    FT[fixture telemetry]
-    LT[live Prometheus/Loki/Tempo]
-    FO[failover composite + breakers]
-    RG[reasoning: gemini / rules / fault]
-    GP[remediation: local Git PR saga]
-    SC[remediation: simulated cluster]
-    ST[store: SQLite / PostgreSQL<br/>events + outbox + idempotency]
-    NT[notify: log]
+    RES["resilience.py<br/>Bulkhead + RetryBudget"]
+    FT["fixture telemetry"]
+    LT["live Prometheus/Loki/Tempo"]
+    FO["failover composite + breakers"]
+    RG["reasoning: gemini / rules / fault"]
+    GP["remediation: local Git PR saga"]
+    SC["remediation: simulated cluster"]
+    ST["store: SQLite / PostgreSQL<br/>events + outbox + idempotency"]
+    NT["notify: log"]
   end
-  API --> APP[IncidentService<br/>backend/app/service.py]
+  API --> APP["IncidentService<br/>backend/app/service.py"]
   W --> APP
   APP --> EB
   APP --> Core
@@ -193,14 +193,14 @@ Declared ports in [`backend/domain/ports.py`](../backend/domain/ports.py): `Metr
 
 ```mermaid
 flowchart LR
-  M[1. Measure<br/>SLI, exclusions, ladder] --> C[2. Correlate<br/>PromQL/LogQL/TraceQL, joins]
-  C --> A[3. Attribute & Falsify<br/>Mechanism, 5-layer DAG, rule out]
-  A --> T[3b. Digital Twin<br/>15m Forecast, R0, Little's Law]
-  T --> D[4. Decide<br/>Recovery ladder + 11 Safety Guards]
-  D --> X[5. Act<br/>Outbox -> Worker -> Git Saga]
-  X --> V[6. Verify<br/>Cause vs Symptom + Wilson 95%]
-  V --> CL[7. Close<br/>Human only + SHA-256 Proof]
-  CL --> L[8. Learn<br/>Calibration + Service-Scoped Rules]
+  M["1. Measure<br/>SLI, exclusions, ladder"] --> C["2. Correlate<br/>PromQL/LogQL/TraceQL, joins"]
+  C --> A["3. Attribute & Falsify<br/>Mechanism, 5-layer DAG, rule out"]
+  A --> T["3b. Digital Twin<br/>15m Forecast, R0, Little's Law"]
+  T --> D["4. Decide<br/>Recovery ladder + 11 Safety Guards"]
+  D --> X["5. Act<br/>Outbox → Worker → Git Saga"]
+  X --> V["6. Verify<br/>Cause vs Symptom + Wilson 95%"]
+  V --> CL["7. Close<br/>Human only + SHA-256 Proof"]
+  CL --> L["8. Learn<br/>Calibration + Service-Scoped Rules"]
 ```
 
 ```mermaid
@@ -230,16 +230,35 @@ stateDiagram-v2
 
 ## 7. Formal Mathematical Foundations & Safety Invariants
 
-1. **Multi-Window Burn Rate (R1 / Google SRE):**
-   $$\text{burn} = \frac{e_{\text{user}}}{1 - \text{objective}}, \quad \text{Fire}(T_k) \iff (\text{burn}_{\text{long}(k)} \ge F_k) \;\land\; (\text{burn}_{\text{short}(k)} \ge F_k)$$
-2. **Little's Law Peak-Load Capacity Cliff ([`twin.py`](../backend/domain/twin.py)):**
-   $$L = \lambda \cdot W \implies \lambda_{\text{cliff}} = \frac{\text{maxLimit} \cdot N_{\text{pods}}}{W_{\text{sec}}}, \quad \text{headroom} = \frac{\lambda_{\text{cliff}}}{\lambda_{\text{observed}}}$$
-3. **Metastable Failure Stability Index ([`twin.py`](../backend/domain/twin.py)):**
-   $$R_0 > 1 \;\land\; \text{cause\_removed} \implies \text{minLoadShed\%} = \left(1 - \frac{1}{R_0}\right)\times 100$$
-4. **One-Sided 95% Wilson Binomial Upper Bound ([`verification.py`](../backend/domain/verification.py)):**
-   $$u_{0.95}(k,n) = \frac{\hat{p} + \frac{z^2}{2n} + z\sqrt{\frac{\hat{p}(1-\hat{p})}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}, \quad z = 1.6449, \quad \text{Verified} \iff u_{0.95} < (1 - \text{objective})$$
-5. **Cryptographic Decision Proof Recurrence ([`proof.py`](../backend/domain/proof.py)):**
-   $$h_{-1} = 0^{64}, \quad h_i = \text{SHA256}\!\left(h_{i-1} \,\|\, \text{stage}_i \,\|\, \text{SHA256}(\text{canon}(\text{payload}_i))\right), \quad i=0\dots 8$$
+**1. Multi-Window Burn Rate (R1 / Google SRE):**
+
+```math
+\text{burn} = \frac{e_{\text{user}}}{1 - \text{objective}}, \qquad \text{Fire}(T_k) \iff \text{burn}_{\text{long},k} \ge F_k \;\land\; \text{burn}_{\text{short},k} \ge F_k
+```
+
+**2. Little's Law Peak-Load Capacity Cliff ([`twin.py`](../backend/domain/twin.py)):**
+
+```math
+L = \lambda \cdot W \implies \lambda_{\text{cliff}} = \frac{\text{maxLimit} \cdot N_{\text{pods}}}{W_{\text{sec}}}, \qquad \text{headroom} = \frac{\lambda_{\text{cliff}}}{\lambda_{\text{observed}}}
+```
+
+**3. Metastable Failure Stability Index ([`twin.py`](../backend/domain/twin.py)):**
+
+```math
+R_0 > 1 \;\land\; \text{causeRemoved} \implies \text{minLoadShedPct} = \left(1 - \frac{1}{R_0}\right) \times 100
+```
+
+**4. One-Sided 95% Wilson Binomial Upper Bound ([`verification.py`](../backend/domain/verification.py)):**
+
+```math
+u_{0.95}(k,n) = \frac{\hat{p} + \frac{z^2}{2n} + z\sqrt{\frac{\hat{p}(1-\hat{p})}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}, \qquad z = 1.6449, \qquad \text{Verified} \iff u_{0.95} < (1 - \text{objective})
+```
+
+**5. Cryptographic Decision Proof Recurrence ([`proof.py`](../backend/domain/proof.py)):**
+
+```math
+h_{-1} = 0^{64}, \qquad h_i = \text{SHA256}\!\left(h_{i-1} \parallel \text{stage}_i \parallel \text{SHA256}\left(\text{canon}(\text{payload}_i)\right)\right), \qquad i = 0, \dots, 8
+```
 
 ---
 

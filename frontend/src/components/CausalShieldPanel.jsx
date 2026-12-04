@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { Card, Label, Pill, Stat, fmtPct, tr, useLang } from "./ui.jsx";
+import { Card, Label, Pill, Stat, tr, useLang } from "./ui.jsx";
 
 const LAYER_X = {
   change: 24,
@@ -50,10 +50,13 @@ function CausalDAG({ graph }) {
     (byLayer[n.layer] ||= []).push(n);
   }
   const pos = {};
+  const maxNodes = Math.max(1, ...Object.values(byLayer).map((a) => a.length));
+  const svgH = Math.max(270, maxNodes * 54 + 44);
+  const midY = svgH / 2;
   for (const [layer, arr] of Object.entries(byLayer)) {
     const x = LAYER_X[layer] ?? 24;
-    const stepY = arr.length <= 1 ? 0 : Math.min(54, Math.floor(200 / Math.max(1, arr.length)));
-    const startY = Math.max(36, 136 - ((arr.length - 1) * stepY) / 2);
+    const stepY = arr.length <= 1 ? 0 : Math.min(54, Math.floor((svgH - 64) / Math.max(1, arr.length)));
+    const startY = Math.max(36, midY - ((arr.length - 1) * stepY) / 2);
     arr.forEach((n, idx) => {
       pos[n.id] = { x, y: Math.round(startY + idx * stepY) };
     });
@@ -61,7 +64,7 @@ function CausalDAG({ graph }) {
 
   return (
     <div className="guide-canvas-wrap">
-      <svg className="guide-svg" viewBox="0 0 920 270" role="img" aria-label="Structural causal DAG">
+      <svg className="guide-svg" viewBox={`0 0 920 ${svgH}`} role="img" aria-label="Structural causal DAG">
         {[
           { x: 96, t: "Changes" },
           { x: 276, t: "Control Plane" },
@@ -168,6 +171,7 @@ function TwinChart({ twin, focusId }) {
 export default function CausalShieldPanel({ incident, toast }) {
   const [lang] = useLang();
   const [proof, setProof] = useState(null);
+  const [proofErr, setProofErr] = useState(false);
   const [focusId, setFocusId] = useState(null);
   const att = incident.attribution || {};
   const cg = att.causal_graph || {};
@@ -178,11 +182,27 @@ export default function CausalShieldPanel({ incident, toast }) {
   const actions = twin.actions || [];
   const summary = cg.summary || {};
 
+  const loadProof = () => {
+    setProofErr(false);
+    return api(`/incidents/${incident.id}/proof`)
+      .then((r) => setProof(r))
+      .catch(() =>
+        api(`/incidents/${incident.id}/proof`)
+          .then((r) => setProof(r))
+          .catch(() => setProofErr(true))
+      );
+  };
+
   useEffect(() => {
     let alive = true;
+    setProofErr(false);
     api(`/incidents/${incident.id}/proof`)
       .then((r) => alive && setProof(r))
-      .catch(() => {});
+      .catch(() =>
+        api(`/incidents/${incident.id}/proof`)
+          .then((r) => alive && setProof(r))
+          .catch(() => alive && setProofErr(true))
+      );
     return () => { alive = false; };
   }, [incident.id, incident.version]);
 
@@ -337,7 +357,11 @@ export default function CausalShieldPanel({ incident, toast }) {
         <Card
           title={tr(lang, "proofTitle")}
           subtitle="Tamper-evident 9-stage SHA-256 chain from observation to Wilson 95% closure"
-          action={<Pill tone={proof?.verification?.valid ? "green" : "gray"}>{proof?.verification?.valid ? "Chain valid ✓" : "Verifying…"}</Pill>}
+          action={
+            <Pill tone={proof?.verification?.valid || incident.decision_proof?.verification?.valid ? "green" : proofErr ? "orange" : "gray"}>
+              {proof?.verification?.valid || incident.decision_proof?.verification?.valid ? "Chain valid ✓" : proofErr ? "Summary only" : "Verifying…"}
+            </Pill>
+          }
         >
           {proof && (
             <>
@@ -356,6 +380,17 @@ export default function CausalShieldPanel({ incident, toast }) {
               <div className="action-bar">
                 <button type="button" className="btn sm" onClick={copyProof}>Copy Proof JSON</button>
                 <button type="button" className="btn sm" onClick={downloadProof}>Download Proof .json</button>
+              </div>
+            </>
+          )}
+          {!proof && proofErr && incident.decision_proof?.chain_head && (
+            <>
+              <div className="proof-hash">
+                <span className="small muted">SHA-256 Head (cached summary)</span>
+                <code className="mono small">{incident.decision_proof.chain_head}</code>
+              </div>
+              <div className="action-bar">
+                <button type="button" className="btn sm primary" onClick={loadProof}>Reload Full Proof</button>
               </div>
             </>
           )}

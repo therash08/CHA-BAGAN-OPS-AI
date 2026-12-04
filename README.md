@@ -11,7 +11,7 @@ Each stage records its reason, evidence, and tamper-evident SHA-256 link. A boun
 
 ### CAUSAL-SHIELD v2.0 Research Innovations
 - **5-Layer Causal Mechanism DAG & Adversarial Falsification Matrix** (`backend/domain/causal.py`): explicitly falsifies caller crashes and newer decoy commits (`recency_bias_defeated`).
-- **15-Min Pre-Execution Counterfactual Digital Twin** (`backend/domain/twin.py`, `CounterfactualRiskGuard`): predicts Argo CD self-heal flaps, Flux silent regressions, metastable $R_0 > 1$ retry storms, and Little's Law ($L = \lambda W$) peak-load capacity cliffs before touching the cluster.
+- **15-Min Pre-Execution Counterfactual Digital Twin** (`backend/domain/twin.py`, `CounterfactualRiskGuard`): predicts Argo CD self-heal flaps, Flux silent regressions, metastable R₀ > 1 retry storms, and Little's Law (L = λ × W) peak-load capacity cliffs before touching the cluster.
 - **CaMeL Capability-Taint Provenance Gate** (`backend/domain/provenance.py`): blocks wildcard targets and untrusted-text-derived parameters structurally across English & বাংলা + NFKC/leetspeak inputs.
 - **9-Link Cryptographic SHA-256 Decision Proof Ledger** (`backend/domain/proof.py`, `GET /incidents/{id}/proof`): verifiable end-to-end audit chain from raw telemetry to Wilson 95% closure.
 - **Section 19 Resilience Fabric** (`backend/adapters/resilience.py`, `backend/app/events.py`, `GET /architecture/resilience`): Semaphore Bulkheads, sliding RetryBudgets, formal `DomainEventBus`, OTLP `/v1/logs`, and live API `p50/p95/p99` latencies.
