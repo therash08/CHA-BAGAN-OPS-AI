@@ -10,8 +10,8 @@
 
 1. Open **Settings** (`#/settings`), switch **Identity** to `admin` if resetting, and click **Reset demo database** (`POST /admin/reset`) so the queue starts clean.
 2. Confirm the sidebar health pill says **All systems ready** (`GET /readyz` -> `200`).
-3. Run one **Classify log** on the Platform page and check the `adapter` field. If it says `gemini:…`, live AI is working — use **Auto** in New investigation. If it says `rules_classifier`, Gemini is down: present with **Rules** and say so plainly (see Q&A).
-4. Keep the `EN | বাংলা` toggle visible. Only the navigation and status labels are translated today — do not claim more.
+3. Run one **Classify log** on the Platform page and check the `adapter` field (`gemini:gemini-3.5-flash` responds in ~1.8s when upstream Google capacity is healthy, or falls back to `rules_classifier` seamlessly). Keep **Rules** selected in **New investigation** for instant deterministic replays during a timed 3-minute demo, or pick **Auto** to showcase multi-step Gemini tool calling.
+4. Keep the `EN | বাংলা` toggle visible — toggling switches navigation, status labels, incident detail headers/tabs/lifecycle, plain-language customer impact, plan/approval buttons, platform cards, and settings (plus the new iOS **Appearance: System / Light / Dark** toggle under Settings).
 
 ---
 
@@ -19,7 +19,7 @@
 
 ### 0:00–0:20 — Problem & Local FinTech Relevance (Incidents view)
 - Point to the **Incidents** header: Kolapata Pay (BDT) checkout (`payments-api`) monitored in **BST (`UTC+6`)**.
-- Click **`বাংলা`** in the sidebar footer to show the Bangla navigation and status labels (`ঘটনাসমূহ`, `সিদ্ধান্ত প্রয়োজন`, `সব সিস্টেম সচল`), then toggle back to **`EN`**. Say it as it is: the operator chrome is bilingual; incident detail is English for now.
+- Click **`বাংলা`** in the sidebar footer to show live Bangla operator chrome (`ঘটনাসমূহ`, `সিদ্ধান্ত প্রয়োজন`, `সংক্ষিপ্ত`, `পরিকল্পনা`, `অনুমোদন করুন`, `সব সিস্টেম সচল`), then toggle back to **`EN`** (say plainly: operator chrome, tabs, and actions are bilingual; raw telemetry/logs remain English).
 
 ### 0:20–1:15 — Replay, Attribution & Cause-vs-Symptom (`corrected/scenario-A.compact.json`)
 - Click **New investigation**, select `corrected/scenario-A.compact.json`, and launch replay (`POST /incidents/replay`).
