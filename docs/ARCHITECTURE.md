@@ -44,13 +44,13 @@ C4Container
   title CHA-BAGAN OPS AI - containers (R17 / 14A)
   Person(user, "Operator", "viewer / responder / approver / admin")
   System_Boundary(b, "CHA-BAGAN OPS AI") {
-    Container(ui, "Web UI", "React 18 + Vite", "Incidents, evidence timeline, dependency graph, agent trajectory, approvals, platform health")
+    Container(ui, "Web UI", "React 18 + Vite", "Bilingual EN/বাংলা iOS-style UI: Incidents, Animated AI Guide, AI Log Classifier, Appearance toggle, Platform, Settings")
     Container(lb, "Load balancer", "nginx", "Round-robin over api-1/api-2; passive health; SSE passthrough")
     Container(api1, "API instance 1", "FastAPI / uvicorn", "IncidentCommand driving port; health + readiness; /metrics")
     Container(api2, "API instance 2", "FastAPI / uvicorn", "Identical, stateless")
     Container(worker, "Worker", "Python", "Claims outbox items with a lease; executes actions; verification; approval expiry; heartbeat")
     ContainerDb(db, "State store", "PostgreSQL 16 (SQLite single-host)", "Event store, incident projection, idempotency keys, outbox, kv")
-    Container(gitrepo, "Local Git repository", "git", "Revert PR branches + commits (real), under var/")
+    Container(gitrepo, "GitOps workspace", "git (or isolated branch copy)", "Real local commits under var/gitops-repo, or simulated per-branch dirs (prs/branches/) when no git binary is present")
     Container(otel, "OTel Collector", "otelcol-contrib", "otlp + prometheus receivers; memory_limiter, batch, resource, transform, tail_sampling")
   }
   System_Ext(backends, "Prometheus / Loki / Tempo", "One backend per signal")
@@ -73,6 +73,8 @@ The diagrams use Mermaid C4 syntax, which GitHub renders.
 
 The local equivalent of this topology is `scripts/start_stack.sh` (verified). The Docker equivalent is `deploy/docker-compose.yml`; its config validates, but the image build is blocked in the sandbox.
 
+When deployed to serverless hosts (`VERCEL=1`, configured via `pyproject.toml` `[tool.vercel]`), `backend/api/main.py` short-circuits static asset requests (`/` and `/assets/*` with `Cache-Control` headers) before initializing the container, drains transactional outbox work inline after state transitions via `_drain_outbox_if_serverless()`, uses isolated simulated branch copies in `gitpr.py` when no `git` binary is installed, and connects to PostgreSQL via `DATABASE_URL` / `POSTGRES_URL*` (or falls back to `/tmp/chabagan-var/chabagan.db` when unset).
+
 ## Hexagon: ports and adapters
 
 ```mermaid
@@ -87,11 +89,11 @@ flowchart LR
     SLO[slo.py / slo72.py<br/>SLI, exclusions, ladder, budget]
     ATT[attribution.py / evidence.py<br/>classify, rank, rule out]
     SAF[safety.py<br/>guard chain]
-    GR[guardrails.py<br/>output/tool/policy/budget]
+    GR[guardrails.py<br/>input/output/tool/policy/budget]
     AG[agent.py<br/>bounded loop]
     LC[lifecycle.py<br/>state machine]
-    VER[verification.py<br/>cause vs symptom]
-    LRN[learning.py<br/>calibration, corrections]
+    VER[verification.py<br/>cause vs symptom + Wilson 95%]
+    LRN[learning.py<br/>calibration, service-scoped corrections]
     P((ports.py))
   end
   subgraph Driven["Driven adapters (backend/adapters)"]
@@ -130,9 +132,9 @@ The required ports (Section 19) are declared in `backend/domain/ports.py`:
 | Port | Fixture / simulated adapter | Live adapter | Select by |
 |---|---|---|---|
 | Metrics, Logs, Traces, ChangeEvent | `adapters/fixture/telemetry.py` | `adapters/telemetry/live.py` (`LiveStackTelemetry`) | `CHABAGAN_TELEMETRY_PRIMARY` / `_SECONDARY` = `fixture` \| `live` |
-| Reasoning | `rules.py`, `fault.py` | `gemini.py` | `config/agent.yaml reasoning.adapter`, or per replay |
-| Remediation | `simulated.py` | `gitpr.py` (real local git) | Action type |
-| AuditStore | SQLite | PostgreSQL | `DATABASE_URL` |
+| Reasoning | `rules.py`, `fault.py` | `gemini.py` (`gemini-3.5-flash` primary, `thinkingBudget: 0` on Flash, multi-model failover + `/models` discovery filtering preview/TTS/embedding; agent loop + `POST /ai/classify-log`) | `config/agent.yaml reasoning.adapter`, or per replay |
+| Remediation | `simulated.py` | `gitpr.py` (`mode: real` with local `git`, or `mode: simulated` per-branch copy + real diff & local manifest CI without `git`) | Action type & host `git` availability |
+| AuditStore | SQLite | PostgreSQL (`SqlStore._clean_pg_dsn()` strips non-libpq query params) | `DATABASE_URL` / `POSTGRES_URL` / `POSTGRES_URL_NON_POOLING` / `POSTGRES_PRISMA_URL` |
 | Notification | `notify/log.py` | — | — |
 
 ## The eight-stage chain (Pipes and Filters)
@@ -143,18 +145,19 @@ flowchart LR
   C --> A[attribute<br/>mechanism, rank, rule out]
   A --> D[decide<br/>recovery ladder + safety chain]
   D --> X[act<br/>outbox -> worker -> saga]
-  X --> V[verify<br/>cause removed / symptom resolved + hold]
+  X --> V[verify<br/>cause removed / symptom resolved + Wilson 95% hold]
   V --> CL[close<br/>human only]
-  CL --> L[learn<br/>calibration, corrections, review]
+  CL --> L[learn<br/>calibration, service-scoped corrections, review]
 ```
 
 Each stage writes a `stage_completed` event carrying a typed payload and its reason. Any stage can end the chain with a recorded reason. For example:
 
 - `telemetry_unavailable` → read-only, ESCALATED
 - `insufficient evidence` → NEEDS_REVIEW
+- `insufficient_traffic` (95% Wilson upper bound >= allowed error rate) → keeps `VERIFYING`, never closes prematurely on quiet traffic
 - `self_heal` refusal → ESCALATED
 
-The orchestration lives in `IncidentService._pipeline` (`backend/app/service.py`). Each stage runs inside a span (`stage.measure`, `stage.correlate_attribute`, `stage.decide_act`, `stage.act`, `stage.verify`).
+The orchestration lives in `IncidentService._pipeline` (`backend/app/service.py`), while learned operator corrections (`learning.py` / `attribution.py`) are scoped to the specific target service. Each stage runs inside a span (`stage.measure`, `stage.correlate_attribute`, `stage.decide_act`, `stage.act`, `stage.verify`).
 
 ## Lifecycle (State pattern)
 
@@ -191,7 +194,7 @@ stateDiagram-v2
 | Strategy + Specification | Exclusions, budgeting method, ladder, autonomy | `domain/slo.py::build_rules`, `build_ladder`; `slo72.occurrences_vs_timeslices`; `config/*.yaml` | Verified ("removed N requests: rollout = canary") |
 | Chain of Responsibility | Safety gate | `domain/safety.py`: HumanRecency → Emergency → TargetValue → SelfHeal → SyncWindow → Idempotency → BlastRadius → Autonomy → Budget → Approval | Verified. Each refusal names its guard |
 | State | Lifecycle | `domain/lifecycle.py` | Verified |
-| Command + Saga | Actions, Git remediation | `adapters/remediation/gitpr.py` (branch → commit → open_pr; `compensate` in reverse) | Verified with a real local git, including forced failure and compensation |
+| Command + Saga | Actions, Git remediation | `adapters/remediation/gitpr.py` (branch → commit → open_pr; `compensate` in reverse) | Verified with real local `git` (incl. forced failure + compensation) and isolated `mode: simulated` branch fallback when no `git` binary is present |
 | Transactional Outbox | Action dispatch, notifications | `adapters/store/sql.py::append(..., outbox=...)` in one transaction; `claim` with a lease | Verified on SQLite and PostgreSQL |
 | Event Sourcing + CQRS | History, audit, trajectories | Events in `events`; projection rebuilt per append; `/history`, `/dashboard` are projections | Verified (restart test) |
 | Anti-Corruption Layer | Telemetry, model output | `adapters/fixture/loader.py`, `domain/evidence.normalise_attributes`, `domain/guardrails.validate_*` | Verified |
@@ -210,31 +213,36 @@ stateDiagram-v2
 
 ## Agent and guardrails (R15 / R16)
 
-The agent (`domain/agent.py::run_agent`) is a bounded observe → plan → act → reflect loop. It works only through typed tools:
+The agent (`domain/agent.py::run_agent`) is a bounded observe → plan → act → reflect loop. It works only through typed tools defined in `TOOL_SCHEMAS`:
 
 - `query_metrics`
 - `query_logs`
+- `query_traces`
 - `get_trace`
 - `list_changes`
 - `propose_attribution`
 - `propose_plan`
+- `ask_operator`
 - `finish`
+- Write tools (`open_revert_pr`, `apply_simulated_action`) — **dry-run only** from the agent; live execution requires the safety chain + approval flow
 
 Every step is recorded in the trajectory: input digest, reasoning summary, tool, arguments, result, guardrail decisions, duration and tokens.
 
-Guardrails are enforced in code outside the model (ADR-0003), in four layers:
+Guardrails are enforced in code outside the model (ADR-0003), in **five layers**:
 
 | Layer | What it enforces |
 |---|---|
-| Output | Strict JSON schema; invented evidence IDs rejected; probability claims stripped |
-| Tool | Allowlist and argument schema |
+| Input | Untrusted telemetry wrapped in `<untrusted>` delimiters (`wrap_untrusted`); `_scan_views` scans NFKC-normalized, zero-width / full-width / spaced / leetspeak de-obfuscated text against English and Bangla injection patterns without mutating evidence |
+| Output | Strict JSON schema; invented evidence IDs rejected; probability claims stripped (`strip_probability_claims`) |
+| Tool | Allowlist and argument schema (`validate_tool_call`) |
 | Policy | Kill switch; the model cannot raise autonomy; write tools require level |
 | Budget | Steps, tokens, wall time, identical-plan repetition |
 
-Untrusted text (logs, commit messages, span attributes) is scanned for instructions and flagged as `injection_flagged`; it is never followed. The model never writes incident state: the state machine changes only through tool results and human decisions.
+Interactive log classification (`POST /ai/classify-log`) uses the same `<untrusted>` input scanner, probability stripping, and deterministic rules cross-check (`config/mechanisms.yaml`). Untrusted text (logs, commit messages, span attributes) is scanned for instructions and flagged as `injection_flagged`; it is never followed. The model never writes incident state: the state machine changes only through tool results and human decisions.
 
-## Observability of the platform itself (R13)
+## Observability and evaluation (R13)
 
 - **`/metrics`.** Prometheus text: SLO gauges, budget, outbox depth and age, worker heartbeat age, HTTP request counts and durations by route, kill switch, controller reverts.
 - **Spans.** One span per stage, tool call and model call. They are held in a ring buffer (`/observability/spans`) and exported as OTLP/HTTP JSON when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The export is implemented but not verified against a running Collector.
 - **Alerts.** `/alerts` evaluates SLOBurnPage, WorkerStalled, ControllerRevertedPlatformAction and DeadMansSwitch, and keeps a firing/clearing log. The same rules exist as Prometheus rules in `deploy/alerts.yml` (not verified).
+- **Quantitative evaluation.** [`scripts/evaluate.py`](../scripts/evaluate.py) replays all observation bundles across databases and records benchmark accuracy in [`EVALUATION.md`](EVALUATION.md).
