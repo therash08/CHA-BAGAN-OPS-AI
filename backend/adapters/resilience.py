@@ -125,7 +125,7 @@ class ResilienceRegistry:
         }
         self._retry_budgets = {
             "gemini": RetryBudget("gemini", min_retries_per_sec=2.0, retry_ratio=0.35, window_seconds=10.0),
-            "telemetry": RetryBudget("telemetry", min_retries_per_sec=2.0, retry_ratio=0.25, window_seconds=10.0),
+            "telemetry": RetryBudget("telemetry", min_retries_per_sec=5.0, retry_ratio=0.25, window_seconds=10.0),
         }
 
     def bulkhead(self, name: str) -> Bulkhead:
