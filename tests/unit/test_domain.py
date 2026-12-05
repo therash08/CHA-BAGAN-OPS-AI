@@ -167,8 +167,8 @@ def test_verification_cause_removed_symptom_persists():
 
 # ------------------------------------------------------------------ architecture
 FRAMEWORKS = {"fastapi", "starlette", "uvicorn", "sqlalchemy", "psycopg", "sqlite3", "requests", "urllib", "httpx", "yaml",
-              "subprocess", "http.client", "socket", "openai", "anthropic", "google.genai", "git", "kubernetes",
-              "opentelemetry", "backend.adapters", "backend.app", "backend.api"}
+              "subprocess", "http", "http.client", "socket", "openai", "anthropic", "google.genai", "google.generativeai",
+              "git", "kubernetes", "opentelemetry", "backend.adapters", "backend.app", "backend.api"}
 
 
 def _check_domain_ast(source: str, filename: str) -> list:
@@ -189,9 +189,11 @@ def _check_domain_ast(source: str, filename: str) -> list:
                 if mod == "importlib":
                     bad.append((filename, "dynamic_import:importlib"))
         elif isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Name) and node.func.id in ("open", "__import__"):
+            if isinstance(node.func, ast.Name) and node.func.id in ("open", "__import__", "eval", "exec"):
                 bad.append((filename, f"builtin_call:{node.func.id}"))
-            elif isinstance(node.func, ast.Attribute) and node.func.attr in ("read_text", "write_text", "read_bytes", "write_bytes", "import_module"):
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in (
+                "read_text", "write_text", "read_bytes", "write_bytes", "import_module", "system", "popen"
+            ):
                 bad.append((filename, f"attr_call:{node.func.attr}"))
     return bad
 
@@ -206,19 +208,50 @@ def test_domain_imports_no_frameworks_or_adapters():
 def test_w13_domain_ast_checker_catches_banned_patterns():
     sample_bad = (
         "import fastapi\n"
+        "import socket\n"
+        "import http.client\n"
+        "import http.server\n"
+        "from opentelemetry import trace\n"
+        "from kubernetes import client\n"
+        "import google.generativeai as genai\n"
+        "import google.genai\n"
+        "import anthropic\n"
+        "import openai\n"
+        "import git\n"
         "from ..adapters.store import sql\n"
         "importlib.import_module('requests')\n"
         "open('x.txt').read()\n"
         "__import__('sqlite3')\n"
+        "eval('1+1')\n"
+        "exec('x=1')\n"
+        "os.system('ls')\n"
+        "os.popen('ls')\n"
         "Path('x').read_text()\n"
     )
     hits = {msg for _, msg in _check_domain_ast(sample_bad, "bad.py")}
-    assert "import:fastapi" in hits
-    assert "relative_import_escape:level=2" in hits
-    assert "attr_call:import_module" in hits
-    assert "builtin_call:open" in hits
-    assert "builtin_call:__import__" in hits
-    assert "attr_call:read_text" in hits
+    for expected in (
+        "import:fastapi",
+        "import:socket",
+        "import:http.client",
+        "import:http.server",
+        "from:opentelemetry",
+        "from:kubernetes",
+        "import:google.generativeai",
+        "import:google.genai",
+        "import:anthropic",
+        "import:openai",
+        "import:git",
+        "relative_import_escape:level=2",
+        "attr_call:import_module",
+        "builtin_call:open",
+        "builtin_call:__import__",
+        "builtin_call:eval",
+        "builtin_call:exec",
+        "attr_call:system",
+        "attr_call:popen",
+        "attr_call:read_text",
+    ):
+        assert expected in hits, f"missing {expected} from {hits}"
 
 
 
