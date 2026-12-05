@@ -60,7 +60,7 @@ python tests/check_cases.py
 
 | Suite | Result |
 |---|---|
-| `pytest` (SQLite full suite) | **159 passed, 7 skipped, 0 failed** (`252.62 s`) |
+| `pytest` (SQLite full suite) | **161 passed, 7 skipped, 0 failed** (`185.99 s`) |
 | `scripts/evaluate.py` | **SLI 5/5 · attribution 1/1 · deterministic 28/28** |
 | Integration on PostgreSQL 16 (prior Linux run) | **36 passed, 0 failed** (`27.70 s`) |
 | `ruff check .` | `All checks passed!` |
@@ -70,7 +70,7 @@ python tests/check_cases.py
 Raw tail of the `2026-12-05` run:
 
 ```
-159 passed, 7 skipped in 252.62s (0:04:12)
+161 passed, 7 skipped in 185.99s (0:03:05)
 All checks passed!
 wrote docs\EVALUATION.md: SLI 5/5, attribution 1/1, deterministic 28/28
 OK

@@ -125,7 +125,7 @@ python tools/check_fixtures.py
 python tests/check_cases.py
 ```
 
-Last recorded full suite run (`2026-12-05`): **159 passed, 7 skipped** on SQLite (`pytest`, `0 failed` in `252.62s`, incl. unit, integration, chaos, API, live-adapter contract, acceptance A–R, variants, R8/R14, isolated tests for all 11 guards, event-history replay, and CAUSAL-SHIELD v2.0 suites) plus **36 passed** on PostgreSQL 16 integration (`scripts/setup_postgres.sh` on Linux). Ruff (`ruff check .`) is clean (`All checks passed!`), `scripts/evaluate.py` reports `SLI 5/5 · attribution 1/1 · deterministic 28/28`, and `check_fixtures.py` / `check_cases.py` pass (`OK`). The 7 skips are Part I cases (`B–H`) whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
+Last recorded full suite run (`2026-12-05`): **161 passed, 7 skipped** on SQLite (`pytest`, `0 failed` in `185.99s`, incl. unit, integration, chaos, API, live-adapter contract, acceptance A–R, variants, R8/R14, isolated tests for all 11 guards, event-history replay, Round-3 DB column-tamper / unknown-entity / AST tests, and CAUSAL-SHIELD v2.0 suites) plus **36 passed** on PostgreSQL 16 integration (`scripts/setup_postgres.sh` on Linux). Ruff (`ruff check .`) is clean (`All checks passed!`), `scripts/evaluate.py` reports `SLI 5/5 · attribution 1/1 · deterministic 28/28`, and `tools/check_fixtures.py` / `tests/check_cases.py` / `tools/validate_causal_shield.py` pass (`OK`). The 7 skips are Part I cases (`B–H`) whose `cases-part1.json` entry has no attribution values to compare against; only A has them. Details are in [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md).
 
 ## Configuration
 
