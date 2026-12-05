@@ -207,8 +207,12 @@ class SqlStore:
                     ev_data = {k: v for k, v in (ev.get("data") or {}).items() if k not in ("_prev_hash", "_hash", "_content_hash")}
                     content_canon = json.dumps(ev_data, sort_keys=True, separators=(",", ":"), default=str)
                     content_hash = hashlib.sha256(content_canon.encode("utf-8")).hexdigest()
+                    meta_canon = json.dumps(
+                        [ev.get("from_status"), ev.get("to_status"), ev.get("note") or ""],
+                        sort_keys=True, separators=(",", ":"), default=str,
+                    )
                     ev_hash = hashlib.sha256(
-                        f"{prev_hash}|{seq}|{ev['type']}|{ts}|{ev.get('actor')}|{ev.get('role')}|{content_hash}".encode("utf-8")
+                        f"{prev_hash}|{seq}|{ev['type']}|{ts}|{ev.get('actor')}|{ev.get('role')}|{meta_canon}|{content_hash}".encode("utf-8")
                     ).hexdigest()
                     ev_data["_content_hash"] = content_hash
                     ev_data["_prev_hash"] = prev_hash

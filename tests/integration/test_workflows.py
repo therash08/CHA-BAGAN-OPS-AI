@@ -419,4 +419,48 @@ def test_w8_w16_w17_agent_ask_operator_spans_and_plan_edit_learning(svc, worker,
     assert cal["evidence_path_validity"] == 1.0
 
 
+def test_round3_fix1_tampering_to_status_or_note_column_breaks_proof(svc):
+    """Round-3 Fix 1 (P0): tampering SQL from_status/to_status/note columns must fail verify_event_chain."""
+    from backend.domain.proof import build_decision_proof, verify_event_chain
+
+    inc_status = svc.replay(A, "alice", "responder", reasoning="rules")
+    snap_clean = svc.get(inc_status["id"])
+    assert verify_event_chain(snap_clean["history"])["valid"] is True
+    assert build_decision_proof(snap_clean)["verification"]["valid"] is True
+
+    # Tamper ONLY the real SQL to_status column on a transition row
+    with svc.store._connect() as conn:
+        row = conn.execute(
+            "SELECT seq FROM events WHERE stream=? AND to_status IS NOT NULL ORDER BY seq LIMIT 1",
+            (inc_status["id"],),
+        ).fetchone()
+        assert row is not None
+        target_seq = row[0]
+        conn.execute(
+            "UPDATE events SET to_status='RESOLVED' WHERE stream=? AND seq=?",
+            (inc_status["id"], target_seq),
+        )
+        conn.commit()
+
+    snap_bad_status = svc.get(inc_status["id"])
+    chk_status = verify_event_chain(snap_bad_status["history"])
+    assert chk_status["valid"] is False
+    assert chk_status["tampered_seq"] == target_seq
+    assert build_decision_proof(snap_bad_status)["verification"]["valid"] is False
+
+    # Fresh incident: tamper ONLY the real SQL note column
+    inc_note = svc.replay(A, "alice", "responder", reasoning="rules")
+    assert verify_event_chain(svc.get(inc_note["id"])["history"])["valid"] is True
+    with svc.store._connect() as conn:
+        conn.execute(
+            "UPDATE events SET note='forged-approval-note' WHERE stream=? AND seq=1",
+            (inc_note["id"],),
+        )
+        conn.commit()
+
+    chk_note = verify_event_chain(svc.get(inc_note["id"])["history"])
+    assert chk_note["valid"] is False
+    assert chk_note["tampered_seq"] == 1
+
+
 

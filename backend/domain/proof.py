@@ -43,8 +43,9 @@ def verify_event_chain(history: list) -> dict:
         if d.get("_prev_hash") != prev:
             return {"valid": False, "checked_events": checked, "tampered_seq": seq, "head_hash": prev,
                     "reason": f"event seq {seq} prev_hash mismatch"}
+        meta_canon = _canon([h.get("from_status"), h.get("to_status"), h.get("note") or ""])
         expected_ev = _sha256(
-            f"{prev}|{seq}|{h.get('type')}|{h.get('ts')}|{h.get('actor')}|{h.get('role')}|{stored_content}"
+            f"{prev}|{seq}|{h.get('type')}|{h.get('ts')}|{h.get('actor')}|{h.get('role')}|{meta_canon}|{stored_content}"
         )
         if d.get("_hash") != expected_ev:
             return {"valid": False, "checked_events": checked, "tampered_seq": seq, "head_hash": prev,
