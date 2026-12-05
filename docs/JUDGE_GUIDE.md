@@ -40,7 +40,7 @@ This guide gives human reviewers and automated evaluators a single, verifiable m
 - **Why is Scenario J marked `PARTIAL`?**  
   At the shipped recording's `decision_time`, aggregate burn is `0.3×` (below incident threshold). CAUSAL-SHIELD correctly declines automatic remediation (`plan=[]`), explicitly rules out the innocent recent commit in `Ruled out`, and flags the 3h-old tightened limit via both `latent_risks` and `peak_cliffs` (`Little's Law: L = λ × W`). Full peak-time attribution requires a peak-burn recording not shipped in the fixture bundle.
 - **Why does Scenario M hold `load_shed` instead of re-reverting?**  
-  Telemetry shows `cause_removed=True` (`aa31b77`), yet retry amplification `R₀ = 1.45 > 1` keeps the cluster in a metastable vicious cycle. The Twin calculates `min_load_shed_pct = 31.0%` and holds `load_shed` behind approver consent.
+  Telemetry shows `cause_removed=True` (`aa31b77`), yet retry amplification `R₀ = 1.3 > 1` keeps the cluster in a metastable vicious cycle. The Twin calculates `min_load_shed_pct = 23.1%` and holds `load_shed` behind approver consent.
 - **Why does Scenario P decline and ask one question?**  
   Missing trace spans, missing change history, and a scrape gap violate identifiability. Instead of guessing, `P` returns `NEEDS_REVIEW`, lists exact missing artifacts, and surfaces **Agree: not enough evidence** + **Supply missing input**.
 

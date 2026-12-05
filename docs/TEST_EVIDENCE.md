@@ -346,7 +346,7 @@ This measures the API's own `/incidents` list endpoint on an otherwise idle stac
 
 ## 11. CAUSAL-SHIELD v2.0 & Final Live Verification (measured, 2026-12-05)
 
-### Local verification (`validate_causal_shield.py`, fixture/case checkers & Vite build)
+### Local verification (`tools/validate_causal_shield.py`, fixture/case checkers & Vite build)
 
 - `py_compile` across all `52` backend/test/tool Python files: **OK**
 - AST zero-framework boundary check on `backend/domain/`: **OK (`0` forbidden imports)**
@@ -360,7 +360,7 @@ This measures the API's own `/incidents` list endpoint on an otherwise idle stac
 ### Live Vercel verification (`https://cha-bagan-ops-ai.vercel.app/`)
 
 - All 18 read endpoints (`/healthz`, `/readyz`, `/metrics`, `/alerts`, `/dashboard`, `/slo`, `/slo/export?format=openslo|prometheus`, `/services`, `/fixtures`, `/calibration`, `/autonomy`, `/prs`, `/observability/spans`, `/observability/logs`, `/architecture/resilience`, `/history`, `/revisions`): **HTTP 200**
-- End-to-end live scenarios: **Scenario A** (`RESOLVED`, 9/9 SHA-256 links verified), **Scenario G** (`ESCALATED`, `controller_flap` caught), **Scenario J** (`plan=[]`, `2` Little's Law cliffs + recent decoy commit ruled out), **Scenario M** (`R0=1.45`, `31.0%` min load shed held), **Scenario Q** (`attributed`, `2` prompt injections isolated), **Scenario R** (`ESCALATED`, rejected layers `budget/output/policy/tool`), plus live Gemini **EN & বাংলা** `/ai/classify-log`.
+- End-to-end live scenarios: **Scenario A** (`RESOLVED`, 9/9 SHA-256 links verified), **Scenario G** (`ESCALATED`, `controller_flap` caught), **Scenario J** (`plan=[]`, `2` Little's Law cliffs + recent decoy commit ruled out), **Scenario M** (`R0=1.3`, `23.1%` min load shed held), **Scenario Q** (`attributed`, `2` prompt injections isolated), **Scenario R** (`ESCALATED`, rejected layers `budget/output/policy/tool`), plus live Gemini **EN & বাংলা** `/ai/classify-log`.
 - Verified fixes over baseline review (`c2f1a4c`): Part II `I–Q` non-zero `budget_consumed`, `BST (UTC+6)` UI & PIR timestamps, premature closure `409 VERIFICATION_REQUIRED`, `PUT /slo` stability under read-only telemetry mode, and `POST /alerts/ingest` cross-service coalescing.
 
 ---

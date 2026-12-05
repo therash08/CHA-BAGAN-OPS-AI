@@ -98,7 +98,7 @@ Last verified run: **2026-12-05**.
 ## Known limitations (not hidden anywhere else)
 
 1. **Live backends.** No real Prometheus, Loki, Tempo or Collector was run. Downloading and executing those binaries was not permitted in the build sandbox, and Docker builds cannot resolve DNS there.
-2. **Gemini.** Local unit tests exercise the Gemini adapter against a fake HTTP server (`test_api.py` and `validate_causal_shield.py` failover + Bulkhead + RetryBudget); live `GEMINI_API_KEY` calls (`gemini:gemini-3.5-flash` / `gemini-3.5-flash-lite`) are configured and verified on the live Vercel deployment (`/ai/classify-log`), falling back cleanly to `rules_classifier` whenever the key is absent or upstream quota is exhausted.
+2. **Gemini.** Local unit tests exercise the Gemini adapter against a fake HTTP server (`test_api.py` and `tools/validate_causal_shield.py` / `tests/unit/test_causal_shield.py` failover + Bulkhead + RetryBudget); live `GEMINI_API_KEY` calls (`gemini:gemini-3.5-flash` / `gemini-3.5-flash-lite`) are configured and verified on the live Vercel deployment (`/ai/classify-log`), falling back cleanly to `rules_classifier` whenever the key is absent or upstream quota is exhausted.
 3. **Git.** The revert PR is a real commit in a local repository under `var/` with YAML/Istio/protected-field CI checks inside the Saga (or isolated content-hash branch fallback on hosts without `git`). Nothing is pushed to a remote GitHub/GitLab CI pipeline.
 4. **Runtime actions.** Roll back, quarantine and load shed run against a **simulated** cluster, labelled "Simulated" in the UI.
 5. **Telemetry path independence.** The two paths read the same document in the demo.
