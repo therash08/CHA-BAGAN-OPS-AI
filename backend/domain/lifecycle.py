@@ -196,8 +196,9 @@ class Incident:
         elif t == "incident_escalated":
             self.escalation = d
         elif t == "incident_reopened":
+            prev_closure = dict(self.closure) if self.closure else None
             self.verification, self.closure = {}, {}
-            self.links.append({"kind": "reopened", **d})
+            self.links.append({"kind": "reopened", "previous_closure": prev_closure, **d})
         elif t == "autonomy_changed":
             self.autonomy = d.get("level")
         elif t == "agent_step":
@@ -237,6 +238,8 @@ def _brief(d: dict) -> dict:
             out[k] = v
         elif isinstance(v, list) and len(v) <= 6 and all(isinstance(x, (str, int, float)) for x in v):
             out[k] = v
+    if isinstance((d or {}).get("plan"), dict) and d["plan"].get("plan_id"):
+        out["plan_id"] = d["plan"]["plan_id"]
     return out
 
 

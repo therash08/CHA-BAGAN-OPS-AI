@@ -411,12 +411,13 @@ def build_plan(incident_id: str, attribution: dict, blast: dict, changes: list, 
             if c.change_id == cause.get("change_event"):
                 path, repo = c.path or path, c.repo or repo
         broken = [cause["previous_value"]] if mech == "invalid_config" else []
+        revert_scope = "canary_subset" if mech == "canary_failure" else "edge_wide"
         mode_note = "field-level change (not a whole-commit revert)" if protected else "field-level revert of the attributed change"
         if field_changes:
-            add("open_revert_pr", target, "edge_wide", f"{mode_note} through Git; the GitOps controller syncs it",
+            add("open_revert_pr", target, revert_scope, f"{mode_note} through Git; the GitOps controller syncs it",
                 mode="git", path=path, repo=repo, reverts_change=cause.get("change_event"), field=field_changes[0]["field"],
                 to_value=field_changes[0]["to"], changes=field_changes, protected_changes=protected, known_broken_values=broken)
-            add("roll_back", target, "edge_wide", "out-of-band live patch of the same field(s); fastest, but fights a self-healing "
+            add("roll_back", target, revert_scope, "out-of-band live patch of the same field(s); fastest, but fights a self-healing "
                 "controller", mode="out_of_band", path=path, repo=repo, reverts_change=cause.get("change_event"), field=field_changes[0]["field"],
                 to_value=field_changes[0]["to"], changes=field_changes, protected_changes=protected, known_broken_values=broken)
         if mech == "canary_failure":
@@ -428,7 +429,7 @@ def build_plan(incident_id: str, attribution: dict, blast: dict, changes: list, 
         add("restart_pod", f"Pod/{cause['object_name']}", "single_pod", "delete the pod so it is recreated (non-idempotent)",
             mode="out_of_band")
     elif mech in ("retry_amplification", "upstream_error"):
-        add("circuit_break_single_route", f"VirtualService retries -> {attribution.get('target_service')}", "edge_wide",
+        add("circuit_break_single_route", f"VirtualService retries -> {attribution.get('target_service')}", "single_route",
             "cap retries to stop amplifying a genuinely failing upstream (does not remove the cause)", mode="out_of_band",
             field="http[0].retries.attempts", to_value="0")
     add("escalate", attribution.get("target_service") or "on-call", "none",

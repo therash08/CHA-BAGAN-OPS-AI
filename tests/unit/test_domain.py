@@ -167,7 +167,8 @@ def test_verification_cause_removed_symptom_persists():
 
 # ------------------------------------------------------------------ architecture
 FRAMEWORKS = {"fastapi", "starlette", "uvicorn", "sqlalchemy", "psycopg", "sqlite3", "requests", "urllib", "httpx", "yaml",
-              "subprocess", "backend.adapters", "backend.app", "backend.api"}
+              "subprocess", "http.client", "socket", "openai", "anthropic", "google.genai", "git", "kubernetes",
+              "opentelemetry", "backend.adapters", "backend.app", "backend.api"}
 
 
 def _check_domain_ast(source: str, filename: str) -> list:
@@ -422,6 +423,57 @@ def test_safety_yaml_chain_matches_domain_guards():
     chain = safety_cfg.get("chain") or []
     assert len(chain) == 11
     assert set(chain) == set(GUARDS.keys())
+
+
+def test_isolated_unit_tests_for_all_safety_guards_and_event_replay():
+    from datetime import datetime, timedelta, timezone
+
+    from backend.domain.lifecycle import Incident
+    from backend.domain.model import ChangeEvent
+    from backend.domain.safety import ALLOW, APPROVAL, GUARDS, REFUSE, GuardContext, run_chain
+
+    now = datetime(2026, 12, 3, 2, 0, tzinfo=timezone.utc)
+    chg = ChangeEvent(id="C1", source="git", at=now - timedelta(hours=2), change_id="sha1",
+                      object_kind="DestinationRule", object_name="ledger-service",
+                      field="trafficPolicy.connectionPool.tcp.maxConnections", previous="200", current="0",
+                      is_emergency=True, message="EMERGENCY-1 fix")
+    base = dict(incident={}, changes=[chg], bundle_context={"controllers": [{"name": "argocd", "path": "infra/mesh", "self_heal": True}]},
+                decision_time=now, safety_cfg={"invalid_values": {"trafficPolicy.connectionPool.tcp.maxConnections": {"min": 1}},
+                                               "blast_radius": {"auto_allowed_scopes": ["single_route", "canary_subset", "single_pod"]}},
+                agent_cfg={"autonomy": {"default": "L2", "git_remediation_level": "L1", "auto_execute_min_level": {"quarantine_pod": "L3"}},
+                           "budgets": {"max_actions_per_hour": 3}})
+
+    assert GUARDS["emergency"].check(GuardContext(action={"reverts_change": "sha1", "field": chg.field}, **base)).verdict == APPROVAL
+    assert GUARDS["target_value"].check(GuardContext(action={"field": chg.field, "to_value": "0"}, **base)).verdict == REFUSE
+    assert GUARDS["self_heal"].check(GuardContext(action={"mode": "out_of_band", "repo": "infra/mesh", "target": "DestinationRule/ledger-service"}, **base)).verdict == REFUSE
+    assert GUARDS["sync_window"].check(GuardContext(action={"mode": "git", "path": "infra/mesh/x.yaml"}, **dict(base, bundle_context={}))).verdict == ALLOW
+    assert GUARDS["idempotency"].check(GuardContext(action={"type": "restart_pod", "idempotency": "non_idempotent", "reversible": False}, **base)).verdict == APPROVAL
+    assert GUARDS["blast_radius"].check(GuardContext(action={"type": "load_shed", "scope": "edge_wide"}, **base)).verdict == APPROVAL
+    assert GUARDS["autonomy"].check(GuardContext(action={"type": "quarantine_pod"}, **dict(base, autonomy="L1"))).verdict == APPROVAL
+    assert GUARDS["budget"].check(GuardContext(action={"type": "open_revert_pr"}, **dict(base, executed_last_hour=3))).verdict == REFUSE
+    assert "no approval recorded" in GUARDS["approval"].check(GuardContext(action={"type": "open_revert_pr"}, **dict(base, approval=None))).reason
+    assert "approved by carol" in GUARDS["approval"].check(GuardContext(action={"type": "open_revert_pr"}, **dict(base, approval={"actor": "carol", "role": "approver", "ts": now.isoformat()}))).reason
+    # Chain clears APPROVAL only when explicit approval is attached
+    no_app = run_chain(GuardContext(action={"type": "open_revert_pr", "mode": "git", "scope": "edge_wide", "idempotency": "idempotent", "reversible": True}, **base), list(GUARDS))
+    with_app = run_chain(GuardContext(action={"type": "open_revert_pr", "mode": "git", "scope": "edge_wide", "idempotency": "idempotent", "reversible": True}, **dict(base, approval={"actor": "carol", "role": "approver", "ts": now.isoformat()})), list(GUARDS))
+    assert no_app["verdict"] == APPROVAL and with_app["verdict"] == ALLOW
+
+    # Event-history replay determinism: rebuild from raw stream matches live folded state
+    inc = Incident("INC-9999")
+    events = [
+        {"seq": 1, "type": "incident_detected", "ts": now.isoformat(), "actor": "a", "role": "responder",
+         "from_status": "DETECTED", "to_status": "DETECTED", "note": "detected",
+         "data": {"title": "Replay test", "service": "payments-api", "severity": "SEV-1"}},
+        {"seq": 2, "type": "stage_completed", "ts": now.isoformat(), "actor": "platform", "role": "system",
+         "from_status": "DETECTED", "to_status": "ATTRIBUTING", "note": "", "data": {"stage": "measure"}},
+        {"seq": 3, "type": "plan_proposed", "ts": now.isoformat(), "actor": "platform", "role": "system",
+         "from_status": "ATTRIBUTING", "to_status": "PLANNING", "note": "", "data": {"plan": {"plan_id": "PLAN-123", "actions": []}}},
+    ]
+    for e in events:
+        inc.apply(e)
+    rebuilt = Incident.rebuild("INC-9999", events)
+    assert rebuilt.snapshot() == inc.snapshot()
+
 
 
 

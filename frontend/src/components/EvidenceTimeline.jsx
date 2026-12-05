@@ -72,10 +72,10 @@ export default function EvidenceTimeline({ incident, focusId }) {
     const match = rows.find((r) => r.id === focusId);
     if (match) {
       setOpen(`${match.kind}:${match.id}`);
-      setTimeout(() => {
-        document.getElementById(`ev-row-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 60);
     }
+    setTimeout(() => {
+      document.getElementById(`ev-row-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 60);
   }, [focusId, rows]);
 
   return (
@@ -130,7 +130,7 @@ export default function EvidenceTimeline({ incident, focusId }) {
   );
 }
 
-export function SignalsTable({ incident }) {
+export function SignalsTable({ incident, focusId }) {
   const ev = incident.attribution?.evidence_view || {};
   const cited = new Set(Object.values(incident.attribution?.evidence || {}).filter(Array.isArray).flat());
   const metrics = ev.metrics || [];
@@ -141,7 +141,7 @@ export function SignalsTable({ incident }) {
         <thead><tr><th>ID</th><th>Series</th><th className="num">Value</th><th>Query</th></tr></thead>
         <tbody>
           {metrics.map((m) => (
-            <tr key={m.id + m.query}>
+            <tr key={m.id + m.query} id={`ev-row-${m.id}`} className={focusId === m.id ? "hot" : ""}>
               <td className="mono">{m.id}{cited.has(m.id) && <span className="tick" title="cited">●</span>}</td>
               <td><div className="mono">{m.name}</div>
                 <div className="labels">{Object.entries(m.labels || {}).map(([k, v]) => <span key={k} className="lbl">{k}={v}</span>)}</div></td>

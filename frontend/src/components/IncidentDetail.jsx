@@ -445,8 +445,9 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
   ];
 
   const errRate = inc.indicator?.indicator?.error_rate;
+  const burnRate = inc.indicator?.indicator?.burn ?? 0;
   const isResolved = inc.status === "RESOLVED";
-  const impactHealthy = isResolved || (errRate === 0 && !inc.indicator?.indicator?.latency_breach);
+  const impactHealthy = isResolved || (burnRate < 1 && !inc.indicator?.indicator?.latency_breach);
   const impactText = errRate != null
     ? (isResolved
         ? `${fmtPct(errRate, 1)} pre-remediation (resolved)`
@@ -502,7 +503,7 @@ export default function IncidentDetail({ id, services, onBack, toast }) {
           <div className="stack">
             <Card title={tr(lang, "evidenceTimeline")}><EvidenceTimeline incident={inc} focusId={focusEvId} /></Card>
             <div className="stack">
-              <Card title={tr(lang, "metricSeries")} subtitle="Each value with the query that produced it"><SignalsTable incident={inc} /></Card>
+              <Card title={tr(lang, "metricSeries")} subtitle="Each value with the query that produced it"><SignalsTable incident={inc} focusId={focusEvId} /></Card>
               <Card title={tr(lang, "queriesIssued")} subtitle={`${(inc.attribution?.evidence_view?.queries || []).length} queries; bounded per call`}><QueryLog incident={inc} /></Card>
             </div>
           </div>

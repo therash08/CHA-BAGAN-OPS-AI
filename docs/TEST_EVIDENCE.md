@@ -60,22 +60,22 @@ python tests/check_cases.py
 
 | Suite | Result |
 |---|---|
-| `pytest` (SQLite full suite) | **157 passed, 7 skipped, 0 failed** (`212.71 s`) |
+| `pytest` (SQLite full suite) | **159 passed, 7 skipped, 0 failed** (`252.62 s`) |
 | `scripts/evaluate.py` | **SLI 5/5 · attribution 1/1 · deterministic 28/28** |
 | Integration on PostgreSQL 16 (prior Linux run) | **36 passed, 0 failed** (`27.70 s`) |
 | `ruff check .` | `All checks passed!` |
 | `check_fixtures.py`, `check_cases.py` | `OK`, `OK` |
-| UI production build (`vite build`) | Built cleanly (`2.73 s`) |
+| UI production build (`vite build`) | Built cleanly (`1.12 s`) |
 
 Raw tail of the `2026-12-05` run:
 
 ```
-157 passed, 7 skipped in 212.71s (0:03:32)
+159 passed, 7 skipped in 252.62s (0:04:12)
 All checks passed!
 wrote docs\EVALUATION.md: SLI 5/5, attribution 1/1, deterministic 28/28
 OK
 OK
-✓ built in 2.73s
+✓ built in 1.12s
 ```
 
 ### Skips

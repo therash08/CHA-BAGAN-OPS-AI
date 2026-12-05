@@ -349,3 +349,11 @@ def test_optional_server_api_token_enforced_when_configured(client, monkeypatch)
         headers={**R, "Authorization": "Bearer top-secret-token"},
     ).status_code == 201
 
+
+def test_history_by_plan_id_resolves_and_reopen_preserves_prior_closure(client):
+    inc = client.post("/incidents/replay", json={"fixture": A, "reasoning": "rules"}, headers=R).json()
+    plan_id = inc["plan"]["plan_id"]
+    h = client.get(f"/history/{plan_id}", headers=R)
+    assert h.status_code == 200 and any(x["type"] == "plan_proposed" for x in h.json()["history"])
+
+

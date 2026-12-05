@@ -1034,7 +1034,7 @@ class IncidentService:
                          cfg["slo"].get("severity", {}))
             evs = [self._ev(inc, "indicator_computed", actor, role, dict(view, recomputed=True),
                             note=f"recomputed from stored observations: {slo.get('statement', '')[:160]}")]
-            if sev["severity"] != inc.severity:
+            if sev["severity"] != inc.severity and inc.status != Status.RESOLVED:
                 evs.append(self._ev(inc, "severity_changed", actor, role, sev, note=f"after recompute: {sev['reason'][:150]}"))
             self._commit(inc, evs)
             out.append({"incident": inc.id, "burn": ind.get("burn"), "severity": sev["severity"]})
@@ -1098,9 +1098,15 @@ class IncidentService:
         for r in self.store.list_incidents():
             for h in self.load(r["id"]).history:
                 d = h.get("data") or {}
-                if entity_id in (d.get("action_id"), d.get("plan_id")) or (entity_id.startswith("PLAN-") and h["type"] in ("plan_proposed", "plan_edited")
-                                                                              and entity_id in json.dumps(d)):
+                if entity_id in (d.get("action_id"), d.get("plan_id")):
                     out.append(dict(h, incident=r["id"]))
+        if not out and entity_id.startswith("PLAN-"):
+            for r in self.store.list_incidents():
+                for e in self.store.load(r["id"]):
+                    d = e.get("data") or {}
+                    plan_id = d.get("plan_id") or (d.get("plan") or {}).get("plan_id")
+                    if plan_id == entity_id or entity_id in json.dumps(d):
+                        out.append(dict(e, incident=r["id"]))
         if not out:
             raise NotFound(f"no history for {entity_id}", "use an incident, plan or action id")
         return out
