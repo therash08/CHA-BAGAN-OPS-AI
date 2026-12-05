@@ -463,4 +463,38 @@ def test_round3_fix1_tampering_to_status_or_note_column_breaks_proof(svc):
     assert chk_note["tampered_seq"] == 1
 
 
+def test_round3_fix2_unknown_envoyfilter_and_unknown_target_route_to_needs_review(svc):
+    """Round-3 Fix 2 (P0): unknown-entity check runs unconditionally across all object kinds & target services."""
+    import copy
+    import json
+
+    from backend.app.container import ROOT
+
+    inc_c = svc.replay("corrected/scenario-C.compact.json", "alice", "responder", reasoning="rules")
+    assert inc_c["status"] == "AWAITING_APPROVAL"
+    assert inc_c["attribution"]["status"] == "attributed"
+    assert inc_c["attribution"]["cause"]["object_name"] == "gateway-local-ratelimit"
+
+    doc_c_bad = json.loads((ROOT / "fixtures" / "corrected" / "scenario-C.compact.json").read_text(encoding="utf-8"))
+    for rev in doc_c_bad.get("config_revisions", []):
+        if rev.get("object_kind") == "EnvoyFilter":
+            rev["object_name"] = "totally-unknown-envoyfilter-obj"
+    inc_c_bad = svc.replay("corrected/scenario-C.compact.json", "alice", "responder", reasoning="rules", document=doc_c_bad)
+    assert inc_c_bad["status"] == "NEEDS_REVIEW"
+    assert inc_c_bad["attribution"]["status"] == "needs_review"
+    assert "totally-unknown-envoyfilter-obj" in (inc_c_bad["attribution"].get("question") or "")
+
+    # Non-whitelisted object_kind (EnvoyFilter) targeting a fabricated service not in the registry
+    raw_a = json.loads((ROOT / "fixtures" / "corrected" / "scenario-A.compact.json").read_text(encoding="utf-8"))
+    raw_txt = json.dumps(copy.deepcopy(raw_a)).replace("ledger-service", "ghost-upstream-svc")
+    doc_ghost = json.loads(raw_txt)
+    doc_ghost["context"] = raw_a["context"]  # keep original registered service list without ghost-upstream-svc
+    for rev in doc_ghost.get("config_revisions", []):
+        rev["object_kind"] = "EnvoyFilter"
+    inc_ghost = svc.replay("corrected/scenario-A.compact.json", "alice", "responder", reasoning="rules", document=doc_ghost)
+    assert inc_ghost["status"] == "NEEDS_REVIEW"
+    assert inc_ghost["attribution"]["status"] == "needs_review"
+    assert "ghost-upstream-svc" in (inc_ghost["attribution"].get("question") or "")
+
+
 

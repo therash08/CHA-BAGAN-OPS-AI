@@ -514,18 +514,36 @@ def attribute(ev: EvidenceSet, mech_cfg: dict, safety_cfg: dict, decision_time, 
         missing.append("attribution needs at least one metric series and one trace span; missing: " + ", ".join(need))
         status = "declined"
         result["question"] = result["question"] or "Can you supply a trace or metric for the failing path?"
-    if status == "attributed" and chosen and cause_kind in ("config_change", "platform_action") and chosen.object_kind in (
-        "DestinationRule", "VirtualService", "Service", "Deployment", "ServiceEntry"
-    ):
+    if status == "attributed":
         known_raw = [s.get("id") or s.get("name") for s in (ev.context.get("services") or []) if isinstance(s, dict) and (s.get("id") or s.get("name"))]
         if known_raw:
             known_norm = {normalise_service(x) for x in known_raw}
-            obj_norm = normalise_service(chosen.object_name or "")
-            if obj_norm and obj_norm not in known_norm and not any(obj_norm.startswith(s + "-") for s in known_norm):
+            tgt_raw = mech.get("target")
+            tgt_norm = normalise_service(tgt_raw) if tgt_raw else ""
+            if tgt_norm and tgt_norm not in known_norm:
                 status = "needs_review"
-                missing.append(f"attributed object {chosen.object_name!r} is not in registered services {sorted(known_raw)}")
-                result["question"] = (f"Candidate change {chosen.change_id} targets unknown entity '{chosen.object_name}' "
-                                      f"(known: {', '.join(sorted(known_raw))}). Confirm whether it maps to an upstream service.")
+                missing.append(f"attributed target service {tgt_raw!r} is not in registered services {sorted(known_raw)}")
+                result["question"] = (f"Failure mechanism targets unknown service '{tgt_raw}' "
+                                      f"(known: {', '.join(sorted(known_raw))}). Confirm whether it maps to a registered service.")
+            elif chosen and cause_kind in ("config_change", "platform_action"):
+                obj_norm = normalise_service(chosen.object_name or "")
+                host_named_kinds = ("DestinationRule", "VirtualService", "Service", "Deployment", "ServiceEntry")
+                if chosen.object_kind in host_named_kinds:
+                    obj_known = (not obj_norm) or (obj_norm in known_norm) or any(obj_norm.startswith(s + "-") for s in known_norm)
+                else:
+                    stems = {
+                        s.removesuffix(sfx)
+                        for s in known_norm
+                        for sfx in ("-service", "-api", "-edge", "-cache")
+                        if s.endswith(sfx) and len(s.removesuffix(sfx)) >= 2
+                    }
+                    prefixes = {s + "-" for s in known_norm} | {s + "." for s in known_norm} | {st + "-" for st in stems} | {st + "." for st in stems}
+                    obj_known = (not obj_norm) or (obj_norm in known_norm) or any(obj_norm.startswith(p) for p in prefixes)
+                if not obj_known:
+                    status = "needs_review"
+                    missing.append(f"attributed object {chosen.object_name!r} is not in registered services {sorted(known_raw)}")
+                    result["question"] = (f"Candidate change {chosen.change_id} targets unknown entity '{chosen.object_name}' "
+                                          f"(known: {', '.join(sorted(known_raw))}). Confirm whether it maps to an upstream service.")
     if status == "attributed" and not cite["logs"]:
         missing.append("no log line available for the failing path (attribution rests on metrics and spans)")
     result["status"] = status
